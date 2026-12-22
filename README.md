@@ -9,6 +9,33 @@
 [![MCP](https://img.shields.io/badge/MCP-Streamable%20HTTP-orange)](https://modelcontextprotocol.io/)
 [![React + Vite](https://img.shields.io/badge/React%2019-Vite%206-61DAFB?logo=react&logoColor=black)](https://vitejs.dev/)
 
+## Verified Live Deployment
+
+| Service | Live URL | Notes |
+| :--- | :--- | :--- |
+| **Web App (Frontend)** | https://twiggy-genie-frontend-834m.onrender.com | React + Vite static site (Render) |
+| **Commerce API (Backend)** | https://twiggy-genie-backend-zdcf.onrender.com | FastAPI + PostgreSQL 16 (Docker on Render) |
+| **Swagger API Docs** | https://twiggy-genie-backend-zdcf.onrender.com/docs | Interactive OpenAPI docs |
+| **Health Endpoint** | https://twiggy-genie-backend-zdcf.onrender.com/api/health | Reports `database_dialect: "postgresql"`, `120` restaurants, `3000` dishes |
+| **Remote MCP Endpoint** | `https://twiggy-genie-backend-zdcf.onrender.com/mcp` | Streamable HTTP · Bearer JWT · Exact 8 tools |
+| **Public GitHub Repo** | https://github.com/MANDEEP9142476163/twiggy-genie | Branch `main` |
+
+> **Demo Login**: `demo@twiggy.local` / `TwiggyDemo123!` (or use the app's auto-created guest session / **Fresh Eval User** via `POST /api/eval/token`).  
+> *Note*: Render free-tier web services sleep after ~15 min idle (first wake takes ~30–60s).
+
+---
+
+## Feature Completion Status (M1–M6)
+
+| Module | Requirement | Status |
+| :--- | :--- | :--- |
+| **M1** | Authentication, user profiles (`diet`, `allergens`, `city`, `address`, `budget`), isolation, `POST /api/eval/token` | ✅ Complete & verified live |
+| **M2** | Commerce API (search, filters, menus, cart CRUD, Haversine ETA, pricing/fee/tax, order lifecycle & cancel) | ✅ Complete & verified live |
+| **M3** | Remote MCP Server at `/mcp` (Streamable HTTP, Bearer JWT, exact 8 tools) | ✅ Complete & verified live |
+| **M4** | Genie AI Agent (Gemini function calling, multi-turn memory, SSE stream, trace, live cart, NL cart helpers, explicit confirmation) | ✅ Complete & verified live |
+| **M5** | Code-level safety guardrails (diet, allergens, closed restaurants, budget, `> ₹2,000` double confirm, prompt-injection defense, confirmation IDs, isolation) | ✅ Complete & verified live |
+| **M6** | Automated tests (`22/22`) + 40-intent live Gemini eval (`40/40`) + 40-intent fallback eval (`40/40`) | ✅ Complete & verified |
+
 ---
 
 ## Architecture
@@ -166,6 +193,23 @@ pnpm run dev
 
 ---
 
+## AI Provider, Fallback Behaviour & AI Usage Log
+
+- **Primary Model**: **Google Gemini** (`gemini-3.5-flash-lite`) via REST `generateContent` using the `x-goog-api-key` HTTP header (server-side only; never exposed in URLs or frontend code).
+- **Optional OpenAI-Compatible Adapter**: Supports Groq, OpenRouter, OpenAI, Together, or Ollama via `LLM_PROVIDER=openai_compatible` + `LLM_API_KEY` / `LLM_BASE_URL` / `LLM_MODEL`.
+- **Transparent Fallback Behaviour**: When no API key is configured — or when an upstream LLM call fails (e.g., free-tier HTTP `429` burst rate limits) — the agent gracefully switches to a deterministic, **clearly labelled `rule-based-fallback`** (`is_fallback: true` in API response and amber pill in the UI header). Fallback responses still execute the real database queries and enforce every code-level safety guardrail; fallback results are **never** counted as Gemini passes in evaluation reports.
+- **Loop Safety**: Tool execution is capped at `MAX_TOOL_ITERATIONS = 10`, detects duplicate `(tool, args)` calls to break loops early, and runs a final text-only synthesis turn (`mode: "NONE"`).
+
+### AI Usage Log
+
+| Stage | AI Tool / Model | How Used | Human Review / Verification |
+| :--- | :--- | :--- | :--- |
+| Dataset & Architecture Inspection | Antigravity AI coding assistant | Audited JSON/CSV schemas, discovered `spice_level=0`, 9 closed restaurants & 8 prompt injections | Verified via Python inspection scripts |
+| Backend, MCP & Frontend Build | Antigravity AI coding assistant | Scaffolded FastAPI, SQLAlchemy/Alembic, FastMCP `/mcp`, React + Vite UI, guardrails, Docker/Render configs | Verified via 22 `pytest` tests, Vite build, Docker Compose, and 22 live Render probes |
+| Runtime Food-Ordering Agent | Google Gemini `gemini-3.5-flash-lite` | Live multi-turn function calling over the 8 commerce tools + 3 internal cart helpers | Verified via paced 40-intent live eval (`40/40`, `0` fallbacks) and live Render audit |
+
+---
+
 ## Testing & Verified Evaluation Results
 
 ```bash
@@ -178,10 +222,13 @@ python tests/eval_gemini_live.py  # Paced 40-intent eval (live Gemini API)
 | Suite | Result | Report |
 | :--- | :--- | :--- |
 | Automated Test Suite (`pytest`) | **22 / 22 PASSED** | `backend/tests/` |
+| Live Render Production Audit | **22 / 22 PASSED** (`0` partial, `0` fail) | Verified against Render PG `16`, `/mcp`, Frontend & Gemini |
 | Full Docker Compose Stack | **3 / 3 containers healthy** (`twiggy-postgres`, `twiggy-backend`, `twiggy-frontend`) | Verified live on PG `16.16` |
 | **Live Gemini 40-Intent Eval** (`gemini-3.5-flash-lite`) | **40 / 40 PASSED (100.0%)**, **0 fallbacks**, 0 safety violations | [eval_gemini_report.md](backend/eval_reports/eval_gemini_report.md) |
 | Deterministic Fallback 40-Intent Eval | **40 / 40 PASSED (100.0%)** (avg `123.8 ms`, labelled fallback) | [eval_report.md](backend/eval_reports/eval_report.md) |
 | Frontend Build (`tsc -b && vite build`) | **PASS** (0 errors) | `frontend/dist/` |
+
+*(Note: During the live production probe, all 40 live Gemini evaluation intents passed with `0` fallbacks in the paced run; under rapid unpaced back-to-back bursts on Gemini's free tier, HTTP `429` triggers the clearly labelled fallback.)*
 
 ---
 
