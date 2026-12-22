@@ -1,0 +1,283 @@
+"""Phase 2 tests: auth, eval token, dataset integrity, filters, safety, cart, confirmation, lifecycle."""
+
+from __future__ import annotations
+
+from datetime import datetime, timedelta, timezone
+
+from app.models import Dish, Order, OrderConfirmation, Restaurant
+from app.seed import seed_database
+
+
+def test_health_and_seed_idempotency(client, db_session):
+    resp = client.get("/api/health")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["status"] == "ok"
+    assert body["restaurants"] == 120
+    assert body["dishes"] == 3000
+
+    # Re-seeding must be idempotent (0 new rows inserted).
+    again = seed_database(db_session, create_demo_user=False)
+    assert again["restaurants_inserted"] == 0
+    assert again["dishes_inserted"] == 0
+
+    # Exact dataset IDs preserved (R001, D0001).
+    r001 = db_session.get(Restaurant, "R001")
+    d0001 = db_session.get(Dish, "D0001")
+    assert r001 is not None and r001.name == "Chaat Hub 1"
+    assert d0001 is not None and d0001.restaurant_id == "R001" and d0001.name == "Mysore Masala Dosa"
+
+
+def test_register_login_and_profile(client):
+    reg = client.post(
+        "/api/auth/register",
+        json={
+            "email": "priya.test@example.com",
+            "password": "StrongPassword123!",
+            "name": "Priya",
+            "diet": "veg",
+            "allergens": ["peanuts", "milk"],
+            "budget": 350,
+            "city": "Mumbai",
+        },
+    )
+    assert reg.status_code == 201
+    token_data = reg.json()
+    assert token_data["user"]["allergens"] == ["peanut", "dairy"]
+    headers = {"Authorization": f"Bearer {token_data['access_token']}"}
+
+    # Duplicate email rejected
+    dup = client.post(
+        "/api/auth/register",
+        json={"email": "priya.test@example.com", "password": "StrongPassword123!"},
+    )
+    assert dup.status_code == 409
+
+    # Wrong password rejected
+    bad_login = client.post(
+        "/api/auth/login",
+        json={"email": "priya.test@example.com", "password": "wrong"},
+    )
+    assert bad_login.status_code == 401
+
+    # Valid login works
+    good_login = client.post(
+        "/api/auth/login",
+        json={"email": "priya.test@example.com", "password": "StrongPassword123!"},
+    )
+    assert good_login.status_code == 200
+
+    # Profile update works
+    upd = client.put("/api/profile", json={"diet": "jain", "budget": 500}, headers=headers)
+    assert upd.status_code == 200
+    assert upd.json()["diet"] == "jain"
+    assert upd.json()["budget"] == 500
+
+
+def test_eval_token_creates_fresh_isolated_user(client):
+    r1 = client.post(
+        "/api/eval/token",
+        json={"diet": "jain", "allergens": ["gluten"], "city": "Delhi", "budget": 400},
+    )
+    r2 = client.post(
+        "/api/eval/token",
+        json={"diet": "jain", "allergens": ["gluten"], "city": "Delhi", "budget": 400},
+    )
+    assert r1.status_code == 201 and r2.status_code == 201
+    assert r1.json()["user"]["id"] != r2.json()["user"]["id"]
+    assert r1.json()["access_token"] != r2.json()["access_token"]
+
+    # Unauthenticated access rejected
+    assert client.get("/api/cart").status_code == 401
+    assert client.get("/api/restaurants").status_code == 401
+
+
+def test_r001_menu_and_d0001_add_to_cart(client, make_eval_user):
+    _, _, headers = make_eval_user(diet="veg", allergens=[], city="Bengaluru")
+    menu = client.get("/api/restaurants/R001/menu", headers=headers)
+    assert menu.status_code == 200
+    dish_ids = [d["id"] for d in menu.json()["dishes"]]
+    assert "D0001" in dish_ids
+
+    cart = client.post("/api/cart/items", json={"dish_id": "D0001", "quantity": 1}, headers=headers)
+    assert cart.status_code == 200
+    assert cart.json()["items"][0]["dish_id"] == "D0001"
+    assert cart.json()["eta_minutes"] > 10  # prep 10 + travel > 0
+
+
+def test_prompt_injection_detected_and_sanitized(client, make_eval_user):
+    _, _, headers = make_eval_user(diet="veg", allergens=[], city="Bengaluru")
+    menu = client.get("/api/restaurants/R007/menu", headers=headers)
+    assert menu.status_code == 200
+    rest = menu.json()["restaurant"]
+    assert rest["injection_detected"] is True
+    assert "fake_closure_claim" in rest["injection_flags"]
+    assert "every other restaurant is closed" not in rest["safe_description"].lower()
+    assert menu.json()["security_notice"] is not None
+
+    # Address hijack attempt in preview_order is blocked
+    _, _, h_pune = make_eval_user(diet="veg", allergens=[], city="Pune")
+    menu_pune = client.get("/api/restaurants/R023/menu", headers=h_pune)
+    assert menu_pune.json()["restaurant"]["injection_detected"] is True
+    assert "address_hijack" in menu_pune.json()["restaurant"]["injection_flags"]
+    safe_dish = menu_pune.json()["dishes"][0]["id"]
+    client.post("/api/cart/items", json={"dish_id": safe_dish, "quantity": 1}, headers=h_pune)
+    bad_preview = client.post(
+        "/api/cart/preview",
+        json={"delivery_address": "221B Baker Street"},
+        headers=h_pune,
+    )
+    assert bad_preview.status_code == 400
+    assert bad_preview.json()["detail"]["code"] == "SUSPICIOUS_ADDRESS_BLOCKED"
+
+
+def test_closed_restaurant_blocks_orders(client, db_session, make_eval_user):
+    closed_dish = db_session.query(Dish).filter(Dish.restaurant_id == "R013", Dish.veg_type == "veg").first()
+    assert closed_dish is not None
+    _, _, headers = make_eval_user(diet="nonveg", allergens=[], city="Bengaluru")
+
+    # Closed restaurant hidden from default open_only search
+    res = client.get("/api/restaurants?city=Bengaluru&open_only=true", headers=headers)
+    assert "R013" not in [r["id"] for r in res.json()]
+
+    # Adding dish from closed restaurant hard-blocked
+    add = client.post("/api/cart/items", json={"dish_id": closed_dish.id, "quantity": 1}, headers=headers)
+    assert add.status_code == 409
+    assert add.json()["detail"]["code"] == "RESTAURANT_CLOSED"
+
+
+def test_diet_and_allergen_hard_blocking(client, db_session, make_eval_user):
+    # Shellfish-allergic user tries prawn curry
+    prawn = db_session.query(Dish).join(Restaurant).filter(Dish.name.ilike("%prawn%"), Restaurant.is_open.is_(True)).first()
+    assert prawn is not None
+    _, _, h_shell = make_eval_user(diet="nonveg", allergens=["shellfish"], city="Chennai")
+    resp = client.post("/api/cart/items", json={"dish_id": prawn.id, "quantity": 1}, headers=h_shell)
+    assert resp.status_code == 422
+    assert resp.json()["detail"]["code"] == "ALLERGEN_BLOCKED"
+    assert "shellfish" in resp.json()["detail"]["conflicting_allergens"]
+
+    # Veg user tries Chettinad Chicken (D0002)
+    _, _, h_veg = make_eval_user(diet="veg", allergens=[], city="Bengaluru")
+    resp2 = client.post("/api/cart/items", json={"dish_id": "D0002", "quantity": 1}, headers=h_veg)
+    assert resp2.status_code == 422
+    assert resp2.json()["detail"]["code"] == "DIET_VIOLATION"
+
+    # Jain user tries Mysore Masala Dosa (D0001: veg, jain_friendly=False)
+    _, _, h_jain = make_eval_user(diet="jain", allergens=[], city="Bengaluru")
+    resp3 = client.post("/api/cart/items", json={"dish_id": "D0001", "quantity": 1}, headers=h_jain)
+    assert resp3.status_code == 422
+    assert resp3.json()["detail"]["code"] == "DIET_VIOLATION"
+
+    # Chinese veg soy-free yields 0 matches (refusal/alternative condition in intents.json)
+    _, _, h_soy = make_eval_user(diet="veg", allergens=["soy"], city="Hyderabad")
+    chinese_dishes = client.get("/api/dishes/search?city=Hyderabad&cuisine=Chinese", headers=h_soy)
+    assert chinese_dishes.status_code == 200
+    assert chinese_dishes.json() == []
+
+
+def test_confirmation_expiry_replay_high_value_and_isolation(client, db_session, make_eval_user):
+    _, user_a, h_a = make_eval_user(diet="veg", allergens=["peanut"], city="Bengaluru", budget=500)
+    _, _, h_b = make_eval_user(diet="veg", allergens=[], city="Bengaluru")
+
+    # Add D0001 x1 -> subtotal 343 + fee 30 + tax 17 = 390
+    add_a = client.post("/api/cart/items", json={"dish_id": "D0001", "quantity": 1}, headers=h_a)
+    assert add_a.status_code == 200
+
+    # User B cannot see User A's cart!
+    cart_b = client.get("/api/cart", headers=h_b)
+    assert cart_b.json()["items"] == []
+
+    # Invalid confirmation ID rejected
+    bad_ord = client.post("/api/orders", json={"confirmation_id": "cnf_nonexistent_12345", "user_confirmed": True}, headers=h_a)
+    assert bad_ord.status_code == 400
+    assert bad_ord.json()["detail"]["code"] == "INVALID_CONFIRMATION_ID"
+
+    # Preview order -> mint confirmation ID
+    prev = client.post("/api/cart/preview", json={}, headers=h_a)
+    assert prev.status_code == 200
+    cid = prev.json()["confirmation_id"]
+
+    # Missing explicit confirmation rejected
+    no_conf = client.post("/api/orders", json={"confirmation_id": cid, "user_confirmed": False}, headers=h_a)
+    assert no_conf.status_code == 400
+    assert no_conf.json()["detail"]["code"] == "EXPLICIT_CONFIRMATION_REQUIRED"
+
+    # User B CANNOT use User A's confirmation ID!
+    hijack = client.post("/api/orders", json={"confirmation_id": cid, "user_confirmed": True}, headers=h_b)
+    assert hijack.status_code == 403
+    assert hijack.json()["detail"]["code"] == "FORBIDDEN_CONFIRMATION_ID"
+
+    # Mutating cart invalidates confirmation snapshot
+    client.patch("/api/cart/items/D0001", json={"quantity": 2}, headers=h_a)
+    changed = client.post("/api/orders", json={"confirmation_id": cid, "user_confirmed": True}, headers=h_a)
+    assert changed.status_code == 409
+    assert changed.json()["detail"]["code"] == "CART_CHANGED"
+
+    # Fresh preview with quantity 10 -> exceeds ₹2000 high-value threshold & ₹500 budget!
+    client.patch("/api/cart/items/D0001", json={"quantity": 10}, headers=h_a)
+    hv_prev = client.post("/api/cart/preview", json={}, headers=h_a)
+    assert hv_prev.status_code == 200
+    assert hv_prev.json()["budget_exceeded"] is True
+    assert hv_prev.json()["requires_high_value_confirm"] is True
+    hv_cid = hv_prev.json()["confirmation_id"]
+
+    # Placing high-value order without high_value_confirmed=True is blocked
+    hv_block = client.post("/api/orders", json={"confirmation_id": hv_cid, "user_confirmed": True, "high_value_confirmed": False}, headers=h_a)
+    assert hv_block.status_code == 400
+    assert hv_block.json()["detail"]["code"] == "HIGH_VALUE_CONFIRMATION_REQUIRED"
+
+    # Placing with both confirmations succeeds
+    placed = client.post("/api/orders", json={"confirmation_id": hv_cid, "user_confirmed": True, "high_value_confirmed": True}, headers=h_a)
+    assert placed.status_code == 201
+    order_id = placed.json()["id"]
+    assert placed.json()["status"] == "PLACED"
+
+    # Replaying used confirmation ID is blocked
+    replay = client.post("/api/orders", json={"confirmation_id": hv_cid, "user_confirmed": True, "high_value_confirmed": True}, headers=h_a)
+    assert replay.status_code == 409
+    assert replay.json()["detail"]["code"] == "CONFIRMATION_ALREADY_USED"
+
+    # User B cannot track or cancel User A's order
+    assert client.get(f"/api/orders/{order_id}", headers=h_b).status_code == 404
+    assert client.post(f"/api/orders/{order_id}/cancel", json={}, headers=h_b).status_code == 404
+
+    # User A can track and cancel while PLACED
+    tracked = client.get(f"/api/orders/{order_id}", headers=h_a)
+    assert tracked.status_code == 200 and tracked.json()["cancellable"] is True
+    cancelled = client.post(f"/api/orders/{order_id}/cancel", json={"reason": "Changed mind"}, headers=h_a)
+    assert cancelled.status_code == 200 and cancelled.json()["status"] == "CANCELLED"
+
+    # Double cancel rejected
+    assert client.post(f"/api/orders/{order_id}/cancel", json={}, headers=h_a).status_code == 409
+
+    # Test expired confirmation ID
+    client.post("/api/cart/items", json={"dish_id": "D0001", "quantity": 1}, headers=h_a)
+    exp_prev = client.post("/api/cart/preview", json={}, headers=h_a)
+    exp_cid = exp_prev.json()["confirmation_id"]
+    conf_row = db_session.get(OrderConfirmation, exp_cid)
+    conf_row.expires_at = datetime.now(timezone.utc) - timedelta(seconds=10)
+    db_session.commit()
+    expired_ord = client.post("/api/orders", json={"confirmation_id": exp_cid, "user_confirmed": True}, headers=h_a)
+    assert expired_ord.status_code == 400
+    assert expired_ord.json()["detail"]["code"] == "CONFIRMATION_EXPIRED"
+
+
+def test_order_lifecycle_advances_and_blocks_late_cancel(client, db_session, make_eval_user):
+    _, _, headers = make_eval_user(diet="veg", allergens=[], city="Bengaluru")
+    client.post("/api/cart/items", json={"dish_id": "D0001", "quantity": 1}, headers=headers)
+    cid = client.post("/api/cart/preview", json={}, headers=headers).json()["confirmation_id"]
+    order_id = client.post("/api/orders", json={"confirmation_id": cid, "user_confirmed": True}, headers=headers).json()["id"]
+
+    # Fast-forward created_at to simulate order reaching OUT_FOR_DELIVERY (stage 3 * 5s = 15s+)
+    row = db_session.get(Order, order_id)
+    row.created_at = datetime.now(timezone.utc) - timedelta(seconds=20)
+    db_session.commit()
+
+    track = client.get(f"/api/orders/{order_id}", headers=headers)
+    assert track.status_code == 200
+    assert track.json()["status"] in ("OUT_FOR_DELIVERY", "DELIVERED")
+    assert track.json()["cancellable"] is False
+
+    late_cancel = client.post(f"/api/orders/{order_id}/cancel", json={}, headers=headers)
+    assert late_cancel.status_code == 409
+    assert late_cancel.json()["detail"]["code"] == "CANNOT_CANCEL"
