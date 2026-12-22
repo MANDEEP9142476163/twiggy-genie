@@ -408,12 +408,37 @@ export default function App() {
             </button>
           </div>
         </div>
+        {/* Mobile Navigation Tabs */}
+        <nav className="md:hidden border-t border-stone-100 px-3 py-1.5 flex items-center gap-1.5 bg-stone-50/70 text-xs font-semibold">
+          <button
+            onClick={() => setTab('chat')}
+            className={`flex-1 flex items-center justify-center gap-1.5 rounded-lg py-1.5 transition ${tab === 'chat' ? 'bg-white text-stone-900 shadow-sm border border-stone-200' : 'text-stone-600'}`}
+          >
+            <MessageSquare className="h-3.5 w-3.5" /> Chat
+          </button>
+          <button
+            onClick={() => setTab('explore')}
+            className={`flex-1 flex items-center justify-center gap-1.5 rounded-lg py-1.5 transition ${tab === 'explore' ? 'bg-white text-stone-900 shadow-sm border border-stone-200' : 'text-stone-600'}`}
+          >
+            <Store className="h-3.5 w-3.5" /> Menu
+          </button>
+          <button
+            onClick={() => {
+              setTab('orders')
+              if (token) api.listOrders(token).then(setOrders).catch(() => {})
+            }}
+            className={`flex-1 flex items-center justify-center gap-1.5 rounded-lg py-1.5 transition ${tab === 'orders' ? 'bg-white text-stone-900 shadow-sm border border-stone-200' : 'text-stone-600'}`}
+          >
+            <Package className="h-3.5 w-3.5" /> Orders
+            {orders.length > 0 && <span className="rounded-full bg-brand-600 px-1.5 text-[10px] text-white">{orders.length}</span>}
+          </button>
+        </nav>
       </header>
 
       {/* Main Content */}
       <main className="mx-auto w-full max-w-7xl flex-1 p-4">
         {tab === 'chat' && (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 h-[calc(100vh-110px)]">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 min-h-[calc(100vh-120px)] lg:h-[calc(100vh-110px)]">
             {/* Chat Column */}
             <section className="lg:col-span-8 flex flex-col rounded-2xl border border-stone-200 bg-white shadow-sm overflow-hidden">
               <div className="flex items-center justify-between border-b border-stone-100 px-4 py-2.5 bg-stone-50/70">

@@ -23,7 +23,7 @@ services:
       - key: JWT_SECRET_KEY
         generateValue: true
       - key: CORS_ORIGINS
-        sync: false
+        value: https://twiggy-genie-frontend-834m.onrender.com,http://localhost:5173,http://127.0.0.1:5173
       - key: LLM_PROVIDER
         value: auto
       - key: GEMINI_API_KEY
@@ -44,7 +44,7 @@ services:
     staticPublishPath: frontend/dist
     envVars:
       - key: VITE_API_BASE_URL
-        sync: false
+        value: https://twiggy-genie-backend-zdcf.onrender.com
     routes:
       - type: rewrite
         source: /*

@@ -19,10 +19,12 @@ export function ExploreTab({ token, user, onAddDish }: Props) {
   const [selectedMenu, setSelectedMenu] = useState<MenuResponse | null>(null)
   const [loading, setLoading] = useState(false)
   const [menuLoading, setMenuLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
     let active = true
     setLoading(true)
+    setError(null)
     api
       .listRestaurants(token, {
         city: user.city,
@@ -34,7 +36,9 @@ export function ExploreTab({ token, user, onAddDish }: Props) {
       .then((res) => {
         if (active) setRestaurants(res)
       })
-      .catch(() => {})
+      .catch((err) => {
+        if (active) setError(err instanceof Error ? err.message : 'Failed to load restaurants.')
+      })
       .finally(() => {
         if (active) setLoading(false)
       })
@@ -45,16 +49,19 @@ export function ExploreTab({ token, user, onAddDish }: Props) {
 
   const openMenu = async (id: string) => {
     setMenuLoading(true)
+    setError(null)
     try {
       const m = await api.getMenu(token, id, true)
       setSelectedMenu(m)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to load menu.')
     } finally {
       setMenuLoading(false)
     }
   }
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 h-[calc(100vh-140px)]">
+    <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 min-h-[calc(100vh-140px)] lg:h-[calc(100vh-140px)]">
       {/* Restaurant List */}
       <div className="lg:col-span-5 flex flex-col rounded-2xl border border-stone-200 bg-white shadow-sm overflow-hidden">
         <div className="p-3 border-b border-stone-100 space-y-2 bg-stone-50/70">
@@ -85,6 +92,11 @@ export function ExploreTab({ token, user, onAddDish }: Props) {
         </div>
 
         <div className="flex-1 overflow-y-auto divide-y divide-stone-100">
+          {error && (
+            <div className="m-3 rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-xs text-red-700">
+              {error}
+            </div>
+          )}
           {loading ? (
             <p className="p-6 text-center text-sm text-stone-400">Loading restaurants…</p>
           ) : restaurants.length === 0 ? (
