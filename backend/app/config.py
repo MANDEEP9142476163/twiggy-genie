@@ -4,6 +4,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Dict, Tuple
 
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -66,6 +67,19 @@ class Settings(BaseSettings):
     # Database: PostgreSQL 16 primary, SQLite optional local testing fallback
     database_url: str = "postgresql+psycopg://twiggy:twiggy_dev_password@localhost:5432/twiggy"
 
+    @field_validator("database_url", mode="before")
+    @classmethod
+    def _normalize_database_url(cls, value: str) -> str:
+        """Normalize Render/Heroku postgres:// and postgresql:// URLs to psycopg v3 driver."""
+        if not isinstance(value, str):
+            return value
+        url = value.strip()
+        if url.startswith("postgres://"):
+            return "postgresql+psycopg://" + url[len("postgres://") :]
+        if url.startswith("postgresql://"):
+            return "postgresql+psycopg://" + url[len("postgresql://") :]
+        return url
+
     # Path to directory containing restaurants.json, dishes.json, intents.json
     dataset_dir: str = str(Path(__file__).resolve().parents[2])
 
@@ -98,7 +112,7 @@ class Settings(BaseSettings):
 
     @property
     def cors_origin_list(self) -> list[str]:
-        return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
+        return [o.strip().rstrip("/") for o in self.cors_origins.split(",") if o.strip()]
 
     @property
     def resolved_dataset_dir(self) -> Path:
