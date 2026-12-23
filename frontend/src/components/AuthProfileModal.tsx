@@ -97,7 +97,7 @@ export function AuthProfileModal({ user, token, onAuthenticated, onProfileUpdate
             allergens,
             budget: budgetNum,
             city,
-            address: address.trim() || undefined,
+            address: undefined,
           }),
         )
         onClose()

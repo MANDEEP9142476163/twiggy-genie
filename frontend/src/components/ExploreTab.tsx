@@ -18,8 +18,8 @@ export function ExploreTab({ token, user, onAddDish }: Props) {
   const [cuisine, setCuisine] = useState('')
   const [showClosed, setShowClosed] = useState(false)
   const [restaurants, setRestaurants] = useState<RestaurantSummary[]>([])
-  const [cityTotalCount, setCityTotalCount] = useState<number>(0)
-  const [allCitiesTotalCount, setAllCitiesTotalCount] = useState<number>(120)
+  const [cityTotalCount, setCityTotalCount] = useState<number | null>(null)
+  const [allCitiesTotalCount, setAllCitiesTotalCount] = useState<number | null>(null)
   const [selectedMenu, setSelectedMenu] = useState<MenuResponse | null>(null)
   const [loading, setLoading] = useState(false)
   const [menuLoading, setMenuLoading] = useState(false)
@@ -33,6 +33,7 @@ export function ExploreTab({ token, user, onAddDish }: Props) {
   // Fetch city & global totals only when token or selectedCity changes (not on every search keystroke).
   useEffect(() => {
     let active = true
+    setCityTotalCount(null)
     const isAllCities = selectedCity === 'all'
     Promise.all([
       api.listRestaurants(token, { city: selectedCity, open_only: false, limit: isAllCities ? 200 : 100 }),
@@ -129,8 +130,14 @@ export function ExploreTab({ token, user, onAddDish }: Props) {
           <div className="flex items-center justify-between gap-2 text-[11px] text-stone-600">
             <span className="truncate">
               {selectedCity === 'all'
-                ? `Showing ${restaurants.length} ${showClosed ? '' : 'open '}restaurants across All Cities (${allCitiesTotalCount} total)`
-                : `Showing ${restaurants.length} ${showClosed ? '' : 'open '}restaurants in ${selectedCity} (${cityTotalCount} total; ${allCitiesTotalCount} across 6 cities)`}
+                ? `Showing ${restaurants.length} ${showClosed ? '' : 'open '}restaurants across All Cities${allCitiesTotalCount !== null ? ` (${allCitiesTotalCount} total)` : ''}`
+                : `Showing ${restaurants.length} ${showClosed ? '' : 'open '}restaurants in ${selectedCity}${
+                    cityTotalCount !== null && allCitiesTotalCount !== null
+                      ? ` (${cityTotalCount} total; ${allCitiesTotalCount} across 6 cities)`
+                      : allCitiesTotalCount !== null
+                        ? ` (${allCitiesTotalCount} across 6 cities)`
+                        : ''
+                  }`}
             </span>
             <label className="flex items-center gap-1.5 text-xs text-stone-600 cursor-pointer shrink-0">
               <input type="checkbox" checked={showClosed} onChange={(e) => setShowClosed(e.target.checked)} className="rounded" />
