@@ -281,3 +281,30 @@ def test_order_lifecycle_advances_and_blocks_late_cancel(client, db_session, mak
     late_cancel = client.post(f"/api/orders/{order_id}/cancel", json={}, headers=headers)
     assert late_cancel.status_code == 409
     assert late_cancel.json()["detail"]["code"] == "CANNOT_CANCEL"
+
+
+def test_catalog_query_validation_rejects_invalid_diet_and_spice_range(client, make_eval_user):
+    """Ensure typos in diet never silently fall back to nonveg and inverted spice ranges fail loudly."""
+    _, _, headers = make_eval_user(diet="veg", allergens=[], city="Bengaluru")
+
+    catalog_endpoints = [
+        "/api/restaurants",
+        "/api/restaurants/R001/menu",
+        "/api/dishes/search",
+    ]
+    for path in catalog_endpoints:
+        bad_diet = client.get(f"{path}?diet=veggie_typo", headers=headers)
+        assert bad_diet.status_code == 422, f"Expected 422 for invalid diet on {path}, got {bad_diet.status_code}"
+
+        bad_range = client.get(f"{path}?min_spice=4&max_spice=1", headers=headers)
+        assert bad_range.status_code == 422, f"Expected 422 for inverted spice range on {path}, got {bad_range.status_code}"
+        assert bad_range.json()["detail"]["code"] == "INVALID_SPICE_RANGE"
+
+    # Valid boundary ranges (equal bounds and zero-spice dishes) still succeed.
+    ok_equal = client.get("/api/dishes/search?city=Bengaluru&diet=veg&min_spice=4&max_spice=4", headers=headers)
+    assert ok_equal.status_code == 200
+    assert all(d["spice_level"] == 4 and d["veg_type"] == "veg" for d in ok_equal.json())
+
+    ok_zero = client.get("/api/dishes/search?city=Bengaluru&diet=veg&min_spice=0&max_spice=0", headers=headers)
+    assert ok_zero.status_code == 200
+    assert all(d["spice_level"] == 0 and d["veg_type"] == "veg" for d in ok_zero.json())

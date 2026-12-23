@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.models import Dish, Restaurant, User
-from app.schemas import DishResponse, MenuResponse, RestaurantSummary
+from app.schemas import DietType, DishResponse, MenuResponse, RestaurantSummary
 from app.security import get_current_user
 from app.services.commerce import (
     CommerceError,
@@ -25,6 +25,17 @@ def _parse_csv_allergens(raw: str | None) -> list[str]:
     if not raw:
         return []
     return [x.strip() for x in raw.split(",") if x.strip()]
+
+
+def _validate_spice_range(min_spice: int | None, max_spice: int | None) -> None:
+    if min_spice is not None and max_spice is not None and min_spice > max_spice:
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "code": "INVALID_SPICE_RANGE",
+                "message": f"min_spice ({min_spice}) cannot be greater than max_spice ({max_spice}).",
+            },
+        )
 
 
 @router.get("/meta/options")
@@ -53,11 +64,12 @@ def list_restaurants(
     max_dish_price: int | None = Query(default=None, ge=1),
     min_spice: int | None = Query(default=None, ge=0, le=5),
     max_spice: int | None = Query(default=None, ge=0, le=5),
-    diet: str | None = Query(default=None),
+    diet: DietType | None = Query(default=None),
     exclude_allergens: str | None = Query(default=None, description="Comma-separated allergens"),
     open_only: bool = Query(default=True),
     limit: int = Query(default=20, ge=1, le=100),
 ):
+    _validate_spice_range(min_spice, max_spice)
     return search_restaurants_service(
         db=db,
         user=current_user,
@@ -82,7 +94,7 @@ def get_menu(
     restaurant_id: str,
     current_user: Annotated[User, Depends(get_current_user)],
     db: Annotated[Session, Depends(get_db)],
-    diet: str | None = Query(default=None),
+    diet: DietType | None = Query(default=None),
     exclude_allergens: str | None = Query(default=None),
     max_price: int | None = Query(default=None, ge=1),
     min_spice: int | None = Query(default=None, ge=0, le=5),
@@ -90,6 +102,7 @@ def get_menu(
     max_eta_minutes: int | None = Query(default=None, ge=1, le=180),
     include_incompatible: bool = Query(default=False),
 ):
+    _validate_spice_range(min_spice, max_spice)
     try:
         return get_menu_service(
             db=db,
@@ -121,11 +134,12 @@ def search_dishes(
     min_spice: int | None = Query(default=None, ge=0, le=5),
     max_spice: int | None = Query(default=None, ge=0, le=5),
     max_eta_minutes: int | None = Query(default=None, ge=1, le=180),
-    diet: str | None = Query(default=None),
+    diet: DietType | None = Query(default=None),
     exclude_allergens: str | None = Query(default=None),
     open_only: bool = Query(default=True),
     limit: int = Query(default=25, ge=1, le=100),
 ):
+    _validate_spice_range(min_spice, max_spice)
     return search_dishes_service(
         db=db,
         user=current_user,
