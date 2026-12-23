@@ -29,6 +29,16 @@ async function parseError(resp: Response): Promise<string> {
   try {
     const data = await resp.json()
     if (typeof data?.detail === 'string') return data.detail
+    if (Array.isArray(data?.detail) && data.detail.length > 0) {
+      const messages = data.detail.map((item: { loc?: Array<string | number>; msg?: string }) => {
+        const field = Array.isArray(item?.loc) ? String(item.loc[item.loc.length - 1] ?? '') : ''
+        const rawMsg = (item?.msg || 'Invalid value').replace(/^Value error,\s*/i, '')
+        if (!field || field === 'body') return rawMsg
+        const label = field.replace(/_/g, ' ')
+        return `${label.charAt(0).toUpperCase()}${label.slice(1)}: ${rawMsg}`
+      })
+      return messages.join(' • ')
+    }
     if (typeof data?.detail?.message === 'string') return data.detail.message
     if (typeof data?.message === 'string') return data.message
   } catch {

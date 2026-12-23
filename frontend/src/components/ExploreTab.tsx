@@ -3,6 +3,7 @@ import { Flame, Plus, Search, ShieldAlert, Star } from 'lucide-react'
 import type { MenuResponse, RestaurantSummary, User } from '../types'
 import { api } from '../api/client'
 
+const CITIES = ['Bengaluru', 'Chennai', 'Delhi', 'Hyderabad', 'Mumbai', 'Pune']
 const CUISINES = ['', 'South Indian', 'North Indian', 'Chinese', 'Biryani', 'Street Food', 'Healthy', 'Desserts', 'Seafood']
 
 interface Props {
@@ -12,26 +13,54 @@ interface Props {
 }
 
 export function ExploreTab({ token, user, onAddDish }: Props) {
+  const [selectedCity, setSelectedCity] = useState<string>(user.city)
   const [query, setQuery] = useState('')
   const [cuisine, setCuisine] = useState('')
   const [showClosed, setShowClosed] = useState(false)
   const [restaurants, setRestaurants] = useState<RestaurantSummary[]>([])
+  const [cityTotalCount, setCityTotalCount] = useState<number>(0)
+  const [allCitiesTotalCount, setAllCitiesTotalCount] = useState<number>(120)
   const [selectedMenu, setSelectedMenu] = useState<MenuResponse | null>(null)
   const [loading, setLoading] = useState(false)
   const [menuLoading, setMenuLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
+  // Keep browse city synced when user switches profile city (without overwriting manual "all" browsing on mount)
+  useEffect(() => {
+    setSelectedCity(user.city)
+  }, [user.city])
+
+  // Fetch city & global totals only when token or selectedCity changes (not on every search keystroke).
+  useEffect(() => {
+    let active = true
+    const isAllCities = selectedCity === 'all'
+    Promise.all([
+      api.listRestaurants(token, { city: selectedCity, open_only: false, limit: isAllCities ? 200 : 100 }),
+      api.listRestaurants(token, { city: 'all', open_only: false, limit: 200 }),
+    ])
+      .then(([cityAll, globalAll]) => {
+        if (!active) return
+        setCityTotalCount(cityAll.length)
+        setAllCitiesTotalCount(globalAll.length)
+      })
+      .catch(() => {})
+    return () => {
+      active = false
+    }
+  }, [token, selectedCity])
+
   useEffect(() => {
     let active = true
     setLoading(true)
     setError(null)
+    const isAllCities = selectedCity === 'all'
     api
       .listRestaurants(token, {
-        city: user.city,
+        city: selectedCity,
         cuisine: cuisine || undefined,
         query: query || undefined,
         open_only: !showClosed,
-        limit: 40,
+        limit: isAllCities ? 200 : 100,
       })
       .then((res) => {
         if (active) setRestaurants(res)
@@ -45,7 +74,7 @@ export function ExploreTab({ token, user, onAddDish }: Props) {
     return () => {
       active = false
     }
-  }, [token, user.city, user.diet, user.allergens.join(','), cuisine, query, showClosed])
+  }, [token, selectedCity, user.diet, user.allergens.join(','), cuisine, query, showClosed])
 
   const openMenu = async (id: string) => {
     setMenuLoading(true)
@@ -70,20 +99,39 @@ export function ExploreTab({ token, user, onAddDish }: Props) {
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder={`Search restaurants or dishes in ${user.city}…`}
+              placeholder={selectedCity === 'all' ? 'Search restaurants or dishes across all 6 cities…' : `Search restaurants or dishes in ${selectedCity}…`}
               className="w-full rounded-xl border border-stone-200 bg-white pl-9 pr-3 py-2 text-sm focus:border-brand-500 focus:outline-none"
             />
           </div>
-          <div className="flex items-center gap-2">
+          <div className="grid grid-cols-2 gap-2">
             <select
+              aria-label="Filter by city"
+              value={selectedCity}
+              onChange={(e) => setSelectedCity(e.target.value)}
+              className="rounded-lg border border-stone-200 bg-white px-2.5 py-1.5 text-xs focus:border-brand-500 focus:outline-none"
+            >
+              <option value="all">All Cities (6)</option>
+              {CITIES.map((c) => (
+                <option key={c} value={c}>{c}</option>
+              ))}
+            </select>
+            <select
+              aria-label="Filter by cuisine"
               value={cuisine}
               onChange={(e) => setCuisine(e.target.value)}
-              className="flex-1 rounded-lg border border-stone-200 bg-white px-2.5 py-1.5 text-xs focus:border-brand-500 focus:outline-none"
+              className="rounded-lg border border-stone-200 bg-white px-2.5 py-1.5 text-xs focus:border-brand-500 focus:outline-none"
             >
               {CUISINES.map((c) => (
                 <option key={c || 'all'} value={c}>{c || 'All cuisines'}</option>
               ))}
             </select>
+          </div>
+          <div className="flex items-center justify-between gap-2 text-[11px] text-stone-600">
+            <span className="truncate">
+              {selectedCity === 'all'
+                ? `Showing ${restaurants.length} ${showClosed ? '' : 'open '}restaurants across All Cities (${allCitiesTotalCount} total)`
+                : `Showing ${restaurants.length} ${showClosed ? '' : 'open '}restaurants in ${selectedCity} (${cityTotalCount} total; ${allCitiesTotalCount} across 6 cities)`}
+            </span>
             <label className="flex items-center gap-1.5 text-xs text-stone-600 cursor-pointer shrink-0">
               <input type="checkbox" checked={showClosed} onChange={(e) => setShowClosed(e.target.checked)} className="rounded" />
               Show closed
@@ -116,7 +164,7 @@ export function ExploreTab({ token, user, onAddDish }: Props) {
                       {r.name} <span className="text-[11px] font-mono text-stone-400">{r.id}</span>
                     </p>
                     <p className="text-xs text-stone-500">
-                      {r.cuisine} · {r.estimated_min_eta_minutes ? `~${r.estimated_min_eta_minutes}m ETA` : r.open_hours}
+                      {selectedCity === 'all' ? `${r.city} · ` : ''}{r.cuisine} · {r.estimated_min_eta_minutes ? `~${r.estimated_min_eta_minutes}m ETA` : r.open_hours}
                     </p>
                   </div>
                   <div className="flex items-center gap-1 text-xs font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full shrink-0">

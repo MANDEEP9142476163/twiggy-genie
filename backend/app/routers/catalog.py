@@ -67,7 +67,8 @@ def list_restaurants(
     diet: DietType | None = Query(default=None),
     exclude_allergens: str | None = Query(default=None, description="Comma-separated allergens"),
     open_only: bool = Query(default=True),
-    limit: int = Query(default=20, ge=1, le=100),
+    limit: int = Query(default=20, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
 ):
     _validate_spice_range(min_spice, max_spice)
     return search_restaurants_service(
@@ -86,6 +87,7 @@ def list_restaurants(
         exclude_allergens=_parse_csv_allergens(exclude_allergens),
         open_only=open_only,
         limit=limit,
+        offset=offset,
     )
 
 

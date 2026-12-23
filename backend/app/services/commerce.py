@@ -133,8 +133,13 @@ def search_restaurants_service(
     exclude_allergens: list[str] | None = None,
     open_only: bool = True,
     limit: int = 20,
+    offset: int = 0,
 ) -> list[RestaurantSummary]:
-    target_city = normalize_city(city or user.city)
+    raw_city = (city or "").strip().lower()
+    if raw_city in ("all", "all cities", "*"):
+        target_city = None
+    else:
+        target_city = normalize_city(city or user.city)
     effective_diet = (diet or user.diet or "nonveg").lower()
     # Always union user's profile allergens with any additional excluded allergens (safety first).
     merged_allergens = normalize_allergens(list(user.allergens or []) + list(exclude_allergens or []))
@@ -223,8 +228,18 @@ def search_restaurants_service(
         rank = score + r.rating * 0.4 + min(len(compatible_dishes), 10) * 0.05
         results.append((rank, summary))
 
-    results.sort(key=lambda pair: (pair[0], pair[1].rating, -(pair[1].estimated_min_eta_minutes or 999)), reverse=True)
-    return [item for _, item in results[: max(1, min(limit, 100))]]
+    # Deterministic tie-break on restaurant id ensures stable pagination with zero duplicates/omissions.
+    results.sort(
+        key=lambda pair: (
+            -pair[0],
+            -pair[1].rating,
+            pair[1].estimated_min_eta_minutes or 999,
+            pair[1].id,
+        )
+    )
+    start = max(0, offset)
+    page_size = max(1, min(limit, 200))
+    return [item for _, item in results[start : start + page_size]]
 
 
 def search_dishes_service(

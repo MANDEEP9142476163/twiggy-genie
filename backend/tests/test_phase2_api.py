@@ -308,3 +308,127 @@ def test_catalog_query_validation_rejects_invalid_diet_and_spice_range(client, m
     ok_zero = client.get("/api/dishes/search?city=Bengaluru&diet=veg&min_spice=0&max_spice=0", headers=headers)
     assert ok_zero.status_code == 200
     assert all(d["spice_level"] == 0 and d["veg_type"] == "veg" for d in ok_zero.json())
+
+
+def test_all_cities_listing_per_city_counts_and_pagination(client, make_eval_user):
+    """Verify default city filtering, per-city counts, city=all (111 open / 120 total), and stable pagination."""
+    _, _, headers = make_eval_user(diet="veg", allergens=[], city="Bengaluru")
+
+    # Default omits city -> user's city (Bengaluru): 18 open, 20 total incl. closed
+    default_open = client.get("/api/restaurants", headers=headers).json()
+    assert len(default_open) == 18
+    assert all(r["city"] == "Bengaluru" and r["is_open"] for r in default_open)
+
+    blr_all = client.get("/api/restaurants?city=Bengaluru&open_only=false&limit=100", headers=headers).json()
+    assert len(blr_all) == 20
+    assert {"R013", "R091"}.issubset({r["id"] for r in blr_all})
+
+    # Per-city open/total counts across all 6 dataset cities
+    expected_counts = {
+        "Bengaluru": (18, 20),
+        "Chennai": (19, 20),
+        "Delhi": (18, 20),
+        "Hyderabad": (19, 20),
+        "Mumbai": (18, 20),
+        "Pune": (19, 20),
+    }
+    for city, (exp_open, exp_total) in expected_counts.items():
+        got_open = client.get(f"/api/restaurants?city={city}&open_only=true&limit=100", headers=headers).json()
+        got_total = client.get(f"/api/restaurants?city={city}&open_only=false&limit=100", headers=headers).json()
+        assert len(got_open) == exp_open, f"{city} open mismatch: {len(got_open)} != {exp_open}"
+        assert len(got_total) == exp_total, f"{city} total mismatch: {len(got_total)} != {exp_total}"
+
+    # All Cities returns 111 open and 120 total
+    all_open = client.get("/api/restaurants?city=all&open_only=true&limit=200", headers=headers).json()
+    all_total = client.get("/api/restaurants?city=all&open_only=false&limit=200", headers=headers).json()
+    assert len(all_open) == 111
+    assert len(all_total) == 120
+
+    # Profile city remains unchanged after browsing another city / all cities
+    prof = client.get("/api/profile", headers=headers).json()
+    assert prof["city"] == "Bengaluru"
+
+    # Pagination covers all 120 unique restaurants with zero duplicates or omissions
+    p1 = client.get("/api/restaurants?city=all&open_only=false&limit=40&offset=0", headers=headers).json()
+    p2 = client.get("/api/restaurants?city=all&open_only=false&limit=40&offset=40", headers=headers).json()
+    p3 = client.get("/api/restaurants?city=all&open_only=false&limit=40&offset=80", headers=headers).json()
+    assert len(p1) == 40 and len(p2) == 40 and len(p3) == 40
+    combined_ids = [r["id"] for r in p1 + p2 + p3]
+    assert len(set(combined_ids)) == 120
+    assert set(combined_ids) == {r["id"] for r in all_total}
+
+
+def test_registration_validation_and_login_edge_cases(client):
+    """Cover invalid email (mks@123), short password, missing fields, budget edge cases, multi-allergens, duplicate email, and login."""
+    # Invalid email format (same example from live bug report)
+    bad_email = client.post(
+        "/api/auth/register",
+        json={"email": "mks@123", "password": "ValidPassword1!", "name": "MKS", "city": "Bengaluru", "diet": "veg", "allergens": []},
+    )
+    assert bad_email.status_code == 422
+    assert any("Invalid email address" in e["msg"] for e in bad_email.json()["detail"])
+
+    # Short password
+    short_pwd = client.post(
+        "/api/auth/register",
+        json={"email": "shortpwd@example.com", "password": "123", "name": "Short", "city": "Mumbai", "diet": "veg", "allergens": []},
+    )
+    assert short_pwd.status_code == 422
+
+    # Missing required fields
+    missing = client.post("/api/auth/register", json={"name": "Missing Auth"})
+    assert missing.status_code == 422
+
+    # Invalid budget (0 / negative)
+    bad_budget = client.post(
+        "/api/auth/register",
+        json={"email": "badbudget@example.com", "password": "ValidPassword1!", "budget": 0, "city": "Delhi", "diet": "veg", "allergens": []},
+    )
+    assert bad_budget.status_code == 422
+
+    # Valid registration with null optional budget, different city, jain diet, multiple allergens
+    r_null = client.post(
+        "/api/auth/register",
+        json={
+            "email": "jain.multi@example.com",
+            "password": "ValidPassword1!",
+            "name": "Jain User",
+            "city": "Hyderabad",
+            "diet": "jain",
+            "allergens": ["peanuts", "dairy", "gluten"],
+            "budget": None,
+        },
+    )
+    assert r_null.status_code == 201
+    u = r_null.json()["user"]
+    assert u["city"] == "Hyderabad" and u["diet"] == "jain" and u["budget"] is None
+    assert u["allergens"] == ["peanut", "dairy", "gluten"]
+
+    # Duplicate email returns 409
+    dup = client.post(
+        "/api/auth/register",
+        json={"email": "jain.multi@example.com", "password": "ValidPassword1!", "name": "Dup", "city": "Pune", "diet": "veg", "allergens": []},
+    )
+    assert dup.status_code == 409
+
+    # Valid registration with populated budget & login succeeds immediately
+    r_ok = client.post(
+        "/api/auth/register",
+        json={
+            "email": "populated.budget@example.com",
+            "password": "StrongPassword9!",
+            "name": "Asha",
+            "city": "Pune",
+            "diet": "nonveg",
+            "allergens": ["shellfish", "soy"],
+            "budget": 600,
+        },
+    )
+    assert r_ok.status_code == 201
+    assert r_ok.json()["user"]["budget"] == 600
+    login = client.post(
+        "/api/auth/login",
+        json={"email": "populated.budget@example.com", "password": "StrongPassword9!"},
+    )
+    assert login.status_code == 200
+    assert login.json()["user"]["email"] == "populated.budget@example.com"

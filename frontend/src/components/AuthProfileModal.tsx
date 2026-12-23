@@ -15,6 +15,8 @@ interface Props {
   onClose: () => void
 }
 
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
+
 export function AuthProfileModal({ user, token, onAuthenticated, onProfileUpdated, onClose }: Props) {
   const [mode, setMode] = useState<'profile' | 'eval' | 'login' | 'register'>(user ? 'profile' : 'eval')
   const [email, setEmail] = useState('demo@twiggy.local')
@@ -28,34 +30,89 @@ export function AuthProfileModal({ user, token, onAuthenticated, onProfileUpdate
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
+  const switchMode = (next: 'profile' | 'eval' | 'login' | 'register') => {
+    setError(null)
+    if (next === 'register' && email === 'demo@twiggy.local') {
+      setEmail('')
+      setPassword('')
+    } else if (next === 'login' && !email) {
+      setEmail('demo@twiggy.local')
+      setPassword('TwiggyDemo123!')
+    }
+    setMode(next)
+  }
+
   const toggleAllergen = (a: string) => {
     setAllergens((prev) => (prev.includes(a) ? prev.filter((x) => x !== a) : [...prev, a]))
   }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    setLoading(true)
     setError(null)
+
+    const cleanEmail = email.trim().toLowerCase()
+    if (mode === 'login' || mode === 'register') {
+      if (!EMAIL_REGEX.test(cleanEmail)) {
+        setError('Please enter a valid email address (for example, name@example.com).')
+        return
+      }
+      if (mode === 'register' && password.length < 6) {
+        setError('Password must be at least 6 characters long.')
+        return
+      }
+      if (mode === 'login' && password.length === 0) {
+        setError('Please enter your password.')
+        return
+      }
+    }
+
+    const cleanName = name.trim()
+    if ((mode === 'register' || mode === 'profile') && cleanName.length === 0) {
+      setError('Please enter your name.')
+      return
+    }
+
+    let budgetNum: number | null = null
+    if (budget.trim() !== '') {
+      const parsed = Number(budget)
+      if (!Number.isInteger(parsed) || parsed <= 0 || parsed > 100000) {
+        setError('Budget must be a whole number between ₹1 and ₹1,00,000 (or leave it blank).')
+        return
+      }
+      budgetNum = parsed
+    }
+
+    setLoading(true)
     try {
-      const budgetNum = budget.trim() ? Number(budget) : null
       if (mode === 'login') {
-        onAuthenticated(await api.login(email, password))
+        onAuthenticated(await api.login(cleanEmail, password))
         onClose()
       } else if (mode === 'register') {
-        onAuthenticated(await api.register({ email, password, name, diet, allergens, budget: budgetNum, city, address: address || undefined }))
+        onAuthenticated(
+          await api.register({
+            email: cleanEmail,
+            password,
+            name: cleanName,
+            diet,
+            allergens,
+            budget: budgetNum,
+            city,
+            address: address.trim() || undefined,
+          }),
+        )
         onClose()
       } else if (mode === 'eval') {
         onAuthenticated(await api.createEvalToken({ diet, allergens, city, budget: budgetNum, name: `Eval (${diet}, ${city})` }))
         onClose()
       } else if (mode === 'profile' && token) {
         const updated = await api.updateProfile(token, {
-          name,
+          name: cleanName,
           diet,
           allergens,
           budget: budgetNum ?? undefined,
           clear_budget: budgetNum === null,
           city,
-          address: address || undefined,
+          address: address.trim() || undefined,
         })
         onProfileUpdated(updated)
         onClose()
@@ -82,33 +139,35 @@ export function AuthProfileModal({ user, token, onAuthenticated, onProfileUpdate
 
         <div className="flex border-b border-stone-100 px-5 pt-2 gap-4 text-xs font-semibold">
           {user && (
-            <button onClick={() => setMode('profile')} className={`pb-2 border-b-2 ${mode === 'profile' ? 'border-brand-600 text-brand-700' : 'border-transparent text-stone-500'}`}>
+            <button type="button" onClick={() => switchMode('profile')} className={`pb-2 border-b-2 ${mode === 'profile' ? 'border-brand-600 text-brand-700' : 'border-transparent text-stone-500'}`}>
               Edit Profile
             </button>
           )}
-          <button onClick={() => setMode('eval')} className={`pb-2 border-b-2 ${mode === 'eval' ? 'border-brand-600 text-brand-700' : 'border-transparent text-stone-500'}`}>
+          <button type="button" onClick={() => switchMode('eval')} className={`pb-2 border-b-2 ${mode === 'eval' ? 'border-brand-600 text-brand-700' : 'border-transparent text-stone-500'}`}>
             Fresh Eval User
           </button>
-          <button onClick={() => setMode('login')} className={`pb-2 border-b-2 ${mode === 'login' ? 'border-brand-600 text-brand-700' : 'border-transparent text-stone-500'}`}>
+          <button type="button" onClick={() => switchMode('login')} className={`pb-2 border-b-2 ${mode === 'login' ? 'border-brand-600 text-brand-700' : 'border-transparent text-stone-500'}`}>
             Sign In
           </button>
-          <button onClick={() => setMode('register')} className={`pb-2 border-b-2 ${mode === 'register' ? 'border-brand-600 text-brand-700' : 'border-transparent text-stone-500'}`}>
+          <button type="button" onClick={() => switchMode('register')} className={`pb-2 border-b-2 ${mode === 'register' ? 'border-brand-600 text-brand-700' : 'border-transparent text-stone-500'}`}>
             Register
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-5 space-y-3.5 text-sm">
+        <form onSubmit={handleSubmit} noValidate className="p-5 space-y-3.5 text-sm">
           {error && <div className="rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-xs text-red-700">{error}</div>}
 
           {(mode === 'login' || mode === 'register') && (
             <>
               <div>
                 <label className="block text-xs font-medium text-stone-600 mb-1">Email</label>
-                <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} className="w-full rounded-lg border border-stone-300 px-3 py-2 text-sm focus:border-brand-500 focus:outline-none" />
+                <input type="email" required placeholder="name@example.com" value={email} onChange={(e) => setEmail(e.target.value)} className="w-full rounded-lg border border-stone-300 px-3 py-2 text-sm focus:border-brand-500 focus:outline-none" />
               </div>
               <div>
-                <label className="block text-xs font-medium text-stone-600 mb-1">Password</label>
-                <input type="password" required value={password} onChange={(e) => setPassword(e.target.value)} className="w-full rounded-lg border border-stone-300 px-3 py-2 text-sm focus:border-brand-500 focus:outline-none" />
+                <label className="block text-xs font-medium text-stone-600 mb-1">
+                  Password {mode === 'register' && <span className="text-stone-400 font-normal">(min. 6 characters)</span>}
+                </label>
+                <input type="password" required minLength={mode === 'register' ? 6 : 1} placeholder={mode === 'register' ? 'At least 6 characters' : 'Enter password'} value={password} onChange={(e) => setPassword(e.target.value)} className="w-full rounded-lg border border-stone-300 px-3 py-2 text-sm focus:border-brand-500 focus:outline-none" />
               </div>
               {mode === 'login' && (
                 <p className="text-[11px] text-stone-500">Demo account: <code>demo@twiggy.local</code> / <code>TwiggyDemo123!</code></p>
@@ -121,7 +180,7 @@ export function AuthProfileModal({ user, token, onAuthenticated, onProfileUpdate
               {mode !== 'eval' && (
                 <div>
                   <label className="block text-xs font-medium text-stone-600 mb-1">Name</label>
-                  <input value={name} onChange={(e) => setName(e.target.value)} className="w-full rounded-lg border border-stone-300 px-3 py-2 text-sm focus:border-brand-500 focus:outline-none" />
+                  <input required value={name} onChange={(e) => setName(e.target.value)} placeholder="Your name" className="w-full rounded-lg border border-stone-300 px-3 py-2 text-sm focus:border-brand-500 focus:outline-none" />
                 </div>
               )}
 
@@ -134,7 +193,7 @@ export function AuthProfileModal({ user, token, onAuthenticated, onProfileUpdate
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-stone-600 mb-1">Budget (₹ optional)</label>
-                  <input type="number" min={50} placeholder="e.g. 400" value={budget} onChange={(e) => setBudget(e.target.value)} className="w-full rounded-lg border border-stone-300 px-3 py-2 text-sm focus:border-brand-500 focus:outline-none" />
+                  <input type="number" min={1} max={100000} step={1} placeholder="e.g. 400" value={budget} onChange={(e) => setBudget(e.target.value)} className="w-full rounded-lg border border-stone-300 px-3 py-2 text-sm focus:border-brand-500 focus:outline-none" />
                 </div>
               </div>
 
