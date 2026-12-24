@@ -238,7 +238,7 @@ export function ExploreTab({ token, user, onAddDish }: Props) {
                     </span>
                   </div>
                   <p className="text-xs text-stone-500 mt-0.5">
-                    {selectedMenu.restaurant.cuisine} · {selectedMenu.restaurant.city} · {dishGroups.length} dishes ({selectedMenu.dishes.length} options
+                    {selectedMenu.restaurant.cuisine} · {selectedMenu.restaurant.city} · {dishGroups.length} dishes ({selectedMenu.dishes.length} variants
                     {selectedMenu.filtered_out_count > 0 ? `, ${selectedMenu.filtered_out_count} hidden by safety profile` : ''})
                   </p>
                   <p className="text-xs text-stone-600 mt-1">{selectedMenu.restaurant.safe_description}</p>
@@ -255,24 +255,26 @@ export function ExploreTab({ token, user, onAddDish }: Props) {
               )}
             </div>
 
-            <div className="flex-1 overflow-y-auto p-3 sm:p-4 space-y-2.5 bg-stone-50/40">
+            <div className="flex-1 overflow-y-auto p-3 sm:p-4 space-y-3 bg-stone-50/40">
               {dishGroups.map((group) => {
                 const isGrouped = group.variants.length > 1
                 const primary = group.primaryDish
                 const allBlocked = group.variants.every(
                   (v) => !v.diet_compatible || !v.allergen_safe || !selectedMenu.restaurant.is_open,
                 )
-                const portionLabel = extractPortionLabel(group.displayName)
 
                 if (!isGrouped) {
                   const d = primary
                   const blocked = !d.diet_compatible || !d.allergen_safe || !selectedMenu.restaurant.is_open
                   const spiceLabel = SPICE_LABELS[d.spice_level] ?? `Level ${d.spice_level}`
+                  const portionLabel = extractPortionLabel(d.name)
                   return (
                     <article
                       key={group.key}
                       data-testid="dish-card"
+                      data-base-dish={group.displayName}
                       data-grouped="false"
+                      data-variant-count="1"
                       className={`group rounded-2xl border bg-white p-3 shadow-sm transition hover:shadow-md ${
                         blocked
                           ? 'border-stone-200 bg-stone-50/70 opacity-75'
@@ -289,7 +291,10 @@ export function ExploreTab({ token, user, onAddDish }: Props) {
                         <div className="min-w-0 flex-1 flex flex-col justify-between gap-2">
                           <div>
                             <div className="flex flex-wrap items-center gap-1.5">
-                              <p className="font-semibold text-sm text-stone-900 leading-snug">{d.name}</p>
+                              <p className="font-semibold text-sm text-stone-900 leading-snug">{group.displayName}</p>
+                              <span className="rounded-full bg-stone-100 border border-stone-200 px-1.5 py-0.5 text-[10px] font-medium text-stone-600">
+                                {portionLabel}
+                              </span>
                               <span className="text-[10px] font-mono text-stone-400">{d.id}</span>
                               <span className="rounded-full bg-stone-100 border border-stone-200/80 px-1.5 py-0.5 text-[10px] font-medium capitalize text-stone-600">
                                 {d.veg_type}
@@ -308,6 +313,9 @@ export function ExploreTab({ token, user, onAddDish }: Props) {
                                 </span>
                               )}
                             </div>
+                            {portionLabel !== 'Base' && (
+                              <p className="text-[11px] text-stone-500 mt-0.5">{d.name}</p>
+                            )}
 
                             <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-stone-600">
                               <span className="inline-flex items-center gap-1">
@@ -333,7 +341,6 @@ export function ExploreTab({ token, user, onAddDish }: Props) {
                               </span>
                             </div>
 
-                            {/* Always show actual declared dish allergens */}
                             <div className="mt-1.5 flex flex-wrap items-center gap-1">
                               {d.allergens.length > 0 ? (
                                 <>
@@ -378,11 +385,12 @@ export function ExploreTab({ token, user, onAddDish }: Props) {
                   )
                 }
 
-                // Multi-variant grouped card: one parent card, every legitimate variant individually selectable.
+                // Multi-variant parent card: ONE card per unique base dish, compact selectable rows inside.
                 return (
                   <article
                     key={group.key}
                     data-testid="dish-card"
+                    data-base-dish={group.displayName}
                     data-grouped="true"
                     data-variant-count={group.variants.length}
                     className={`group rounded-2xl border bg-white p-3 shadow-sm transition hover:shadow-md ${
@@ -400,13 +408,18 @@ export function ExploreTab({ token, user, onAddDish }: Props) {
 
                       <div className="min-w-0 flex-1 flex flex-col justify-center gap-1">
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <p className="font-semibold text-sm text-stone-900 leading-snug">{group.displayName}</p>
+                          <h4 className="font-bold text-sm sm:text-[15px] text-stone-900 leading-snug">{group.displayName}</h4>
                           <span className="rounded-full bg-brand-50 border border-brand-200 px-2 py-0.5 text-[10px] font-semibold text-brand-700">
-                            {group.variants.length} options
+                            {group.variants.length} variants
                           </span>
-                          {portionLabel && (
-                            <span className="rounded-full bg-stone-100 border border-stone-200 px-1.5 py-0.5 text-[10px] font-medium text-stone-600">
-                              {portionLabel}
+                          {group.uniformDiet && (
+                            <span className="rounded-full bg-stone-100 border border-stone-200/80 px-1.5 py-0.5 text-[10px] font-medium capitalize text-stone-600">
+                              {group.uniformDiet}
+                            </span>
+                          )}
+                          {group.allJainFriendly && (
+                            <span className="rounded-full bg-emerald-100 border border-emerald-200/70 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-800">
+                              Jain
                             </span>
                           )}
                           {group.collapsedIdenticalCount > 0 && (
@@ -418,38 +431,49 @@ export function ExploreTab({ token, user, onAddDish }: Props) {
                             </span>
                           )}
                         </div>
-                        <p className="text-xs font-semibold text-stone-800">
+                        <p className="text-xs sm:text-sm font-bold text-stone-800">
                           {group.hasPriceRange ? `₹${group.minPrice} – ₹${group.maxPrice}` : `₹${group.minPrice}`}
                         </p>
                         <p className="text-[11px] text-stone-500">
-                          Choose a listing below (different price, prep time, spice, or rating)
+                          Select a variant below — each option adds its exact dish ID to cart
                         </p>
                       </div>
                     </div>
 
-                    <div className="mt-2.5 space-y-1.5 border-t border-stone-100 pt-2.5">
-                      {group.variants.map((v, idx) => {
+                    <div className="mt-2.5 divide-y divide-stone-100 rounded-xl border border-stone-200/80 bg-stone-50/40 overflow-hidden">
+                      {group.variants.map((v) => {
                         const blocked = !v.diet_compatible || !v.allergen_safe || !selectedMenu.restaurant.is_open
                         const spiceLabel = SPICE_LABELS[v.spice_level] ?? `Level ${v.spice_level}`
-                        const label = extractPortionLabel(v.name)
+                        const portionLabel = extractPortionLabel(v.name)
                         return (
                           <div
                             key={v.id}
                             data-testid="dish-variant-row"
                             data-dish-id={v.id}
-                            className={`rounded-xl border px-2.5 py-2 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 ${
+                            className={`px-2.5 py-2 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5 transition ${
                               blocked
-                                ? 'border-stone-200 bg-stone-50/80 opacity-75'
-                                : 'border-stone-200/80 bg-stone-50/40 hover:border-brand-200 hover:bg-brand-50/20'
+                                ? 'bg-stone-50/90 opacity-75'
+                                : 'bg-white/80 hover:bg-brand-50/35'
                             }`}
                           >
                             <div className="min-w-0 space-y-1">
                               <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                                <span className="font-semibold text-stone-800">
-                                  {label ? `${label} · Option ${idx + 1}` : `Option ${idx + 1}`}
+                                <span
+                                  className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold border ${
+                                    portionLabel === 'Base'
+                                      ? 'bg-stone-100 text-stone-700 border-stone-200'
+                                      : portionLabel === 'Special'
+                                        ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                        : portionLabel === 'Combo'
+                                          ? 'bg-purple-50 text-purple-700 border-purple-200'
+                                          : 'bg-sky-50 text-sky-700 border-sky-200'
+                                  }`}
+                                >
+                                  {portionLabel}
                                 </span>
+                                <span className="font-semibold text-stone-800 truncate">{v.name}</span>
                                 <span className="text-[10px] font-mono text-stone-400">{v.id}</span>
-                                <span className="rounded-full bg-white border border-stone-200 px-1.5 py-0.5 text-[10px] font-medium capitalize text-stone-600">
+                                <span className="rounded-full bg-stone-50 border border-stone-200 px-1.5 py-0.5 text-[10px] font-medium capitalize text-stone-600">
                                   {v.veg_type}
                                 </span>
                                 {v.jain_friendly && (
@@ -459,7 +483,7 @@ export function ExploreTab({ token, user, onAddDish }: Props) {
                                 )}
                               </div>
 
-                              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-stone-600">
+                              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] text-stone-600">
                                 <span className="inline-flex items-center gap-1">
                                   <Clock className="h-3 w-3 text-stone-400" />
                                   {v.eta_minutes !== null ? `~${v.eta_minutes}m (${v.prep_minutes}m prep)` : `${v.prep_minutes}m prep`}
@@ -496,7 +520,7 @@ export function ExploreTab({ token, user, onAddDish }: Props) {
                                     ))}
                                   </>
                                 ) : (
-                                  <span className="rounded-full bg-white border border-stone-200/80 px-1.5 py-0.5 text-[10px] font-medium text-stone-500">
+                                  <span className="rounded-full bg-stone-50 border border-stone-200/80 px-1.5 py-0.5 text-[10px] font-medium text-stone-500">
                                     No allergens listed
                                   </span>
                                 )}
@@ -509,7 +533,7 @@ export function ExploreTab({ token, user, onAddDish }: Props) {
                               )}
                             </div>
 
-                            <div className="flex items-center justify-between sm:justify-end gap-2.5 shrink-0">
+                            <div className="flex items-center justify-between sm:justify-end gap-2.5 shrink-0 pt-0.5 sm:pt-0">
                               <span className="text-sm font-bold text-stone-900">₹{v.price}</span>
                               <button
                                 type="button"
