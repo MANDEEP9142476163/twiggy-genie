@@ -551,6 +551,33 @@ def update_cart_item_service(db: Session, user: User, dish_id: str, quantity: in
     elif quantity > 50:
         raise CommerceError("INVALID_QUANTITY", "Quantity must be between 0 and 50.", status_code=400)
     else:
+        # Re-validate safety when increasing quantity (always allow decreasing or removing).
+        if quantity > existing.quantity:
+            dish = db.query(Dish).options(joinedload(Dish.restaurant)).filter(Dish.id == did).first()
+            if dish is None:
+                raise CommerceError("DISH_NOT_FOUND", f"Dish '{did}' not found.", status_code=404)
+            check = check_dish_for_user(dish, dish.restaurant, user, check_open=True)
+            if not check.restaurant_open:
+                raise CommerceError(
+                    "RESTAURANT_CLOSED",
+                    check.reasons[0],
+                    status_code=409,
+                    details={"restaurant_id": dish.restaurant.id, "restaurant_name": dish.restaurant.name},
+                )
+            if not check.allergen_safe:
+                raise CommerceError(
+                    "ALLERGEN_BLOCKED",
+                    "Blocked for safety: " + " ".join(check.reasons),
+                    status_code=422,
+                    details={"dish_id": dish.id, "conflicting_allergens": check.conflicting_allergens},
+                )
+            if not check.diet_compatible:
+                raise CommerceError(
+                    "DIET_VIOLATION",
+                    "Blocked for safety: " + " ".join(check.reasons),
+                    status_code=422,
+                    details={"dish_id": dish.id, "user_diet": user.diet, "dish_veg_type": dish.veg_type},
+                )
         existing.quantity = quantity
         existing.updated_at = _utcnow()
     db.commit()

@@ -56,6 +56,8 @@ export default function App() {
 
   const [cart, setCart] = useState<Cart | null>(null)
   const [cartBusy, setCartBusy] = useState(false)
+  const [busyDishIds, setBusyDishIds] = useState<Record<string, boolean>>({})
+  const inFlightDishesRef = useRef<Set<string>>(new Set())
   const [orders, setOrders] = useState<Order[]>([])
   const [preview, setPreview] = useState<OrderPreview | null>(null)
   const [placingOrder, setPlacingOrder] = useState(false)
@@ -253,8 +255,19 @@ export default function App() {
     }
   }
 
+  const setDishBusy = (dishId: string, busy: boolean) => {
+    setBusyDishIds((prev) => {
+      if (busy) return { ...prev, [dishId]: true }
+      const next = { ...prev }
+      delete next[dishId]
+      return next
+    })
+  }
+
   const handleAddDish = async (dishId: string) => {
-    if (!token) return
+    if (!token || inFlightDishesRef.current.has(dishId)) return
+    inFlightDishesRef.current.add(dishId)
+    setDishBusy(dishId, true)
     setCartBusy(true)
     try {
       const c = await api.addToCart(token, dishId, 1, false)
@@ -274,19 +287,26 @@ export default function App() {
         notify(msg, 'err')
       }
     } finally {
+      inFlightDishesRef.current.delete(dishId)
+      setDishBusy(dishId, false)
       setCartBusy(false)
     }
   }
 
   const handleUpdateQty = async (dishId: string, qty: number) => {
-    if (!token) return
+    if (!token || inFlightDishesRef.current.has(dishId)) return
+    inFlightDishesRef.current.add(dishId)
+    setDishBusy(dishId, true)
     setCartBusy(true)
     try {
       const c = await api.updateCartItem(token, dishId, qty)
       setCart(c)
+      if (qty <= 0) notify('Removed from cart')
     } catch (err) {
       notify(err instanceof Error ? err.message : 'Failed to update cart', 'err')
     } finally {
+      inFlightDishesRef.current.delete(dishId)
+      setDishBusy(dishId, false)
       setCartBusy(false)
     }
   }
@@ -598,7 +618,14 @@ export default function App() {
         )}
 
         {tab === 'explore' && token && user && (
-          <ExploreTab token={token} user={user} onAddDish={handleAddDish} />
+          <ExploreTab
+            token={token}
+            user={user}
+            cart={cart}
+            busyDishIds={busyDishIds}
+            onAddDish={handleAddDish}
+            onUpdateQty={handleUpdateQty}
+          />
         )}
 
         {tab === 'orders' && token && (

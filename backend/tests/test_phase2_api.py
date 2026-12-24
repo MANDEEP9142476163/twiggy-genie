@@ -432,3 +432,64 @@ def test_registration_validation_and_login_edge_cases(client):
     )
     assert login.status_code == 200
     assert login.json()["user"]["email"] == "populated.budget@example.com"
+
+
+def test_cart_quantity_counter_variants_and_safety_guard(client):
+    """Verify +1/+2/+3/−1/0 lifecycle, distinct variant quantities, exact totals, and safety re-check on increment."""
+    tok = client.post(
+        "/api/eval/token",
+        json={"diet": "nonveg", "allergens": [], "city": "Bengaluru", "name": "QtyTest"},
+    ).json()["access_token"]
+    headers = {"Authorization": f"Bearer {tok}"}
+
+    # Add D0001 (Mysore Masala Dosa, ₹343) -> qty 1
+    c1 = client.post("/api/cart/items", json={"dish_id": "D0001", "quantity": 1}, headers=headers)
+    assert c1.status_code == 200
+    assert len(c1.json()["items"]) == 1
+    assert c1.json()["items"][0]["quantity"] == 1
+    assert c1.json()["subtotal"] == 343
+
+    # Add D0001 again -> qty 2 (no duplicate cart entry)
+    c2 = client.post("/api/cart/items", json={"dish_id": "D0001", "quantity": 1}, headers=headers)
+    assert c2.status_code == 200
+    assert len(c2.json()["items"]) == 1
+    assert c2.json()["items"][0]["quantity"] == 2
+    assert c2.json()["subtotal"] == 686
+
+    # Increment D0001 to 3 via PATCH
+    c3 = client.patch("/api/cart/items/D0001", json={"quantity": 3}, headers=headers)
+    assert c3.status_code == 200
+    assert c3.json()["items"][0]["quantity"] == 3
+    assert c3.json()["subtotal"] == 1029
+
+    # Add distinct variant D0025 (Mysore Masala Dosa (Large), ₹343) -> independent qty 1
+    c_var = client.post("/api/cart/items", json={"dish_id": "D0025", "quantity": 1}, headers=headers)
+    assert c_var.status_code == 200
+    qty_map = {i["dish_id"]: i["quantity"] for i in c_var.json()["items"]}
+    assert qty_map == {"D0001": 3, "D0025": 1}
+    assert c_var.json()["item_count"] == 4
+    assert c_var.json()["subtotal"] == 1372
+
+    # Decrement D0001 to 2, then to 0 -> removed while D0025 remains 1
+    c_dec = client.patch("/api/cart/items/D0001", json={"quantity": 2}, headers=headers)
+    assert c_dec.status_code == 200
+    assert {i["dish_id"]: i["quantity"] for i in c_dec.json()["items"]} == {"D0001": 2, "D0025": 1}
+
+    c_zero = client.patch("/api/cart/items/D0001", json={"quantity": 0}, headers=headers)
+    assert c_zero.status_code == 200
+    assert {i["dish_id"]: i["quantity"] for i in c_zero.json()["items"]} == {"D0025": 1}
+    assert c_zero.json()["subtotal"] == 343
+    assert c_zero.json()["total"] == c_zero.json()["subtotal"] + c_zero.json()["delivery_fee"] + c_zero.json()["tax"]
+
+    # Add nonveg dish D0002 while nonveg, then switch profile to veg:
+    # incrementing D0002 MUST be blocked (422), decrementing to 0 MUST succeed!
+    assert client.post("/api/cart/items", json={"dish_id": "D0002", "quantity": 1}, headers=headers).status_code == 200
+    assert client.put("/api/profile", json={"diet": "veg"}, headers=headers).status_code == 200
+
+    blocked_inc = client.patch("/api/cart/items/D0002", json={"quantity": 2}, headers=headers)
+    assert blocked_inc.status_code == 422
+    assert blocked_inc.json()["detail"]["code"] == "DIET_VIOLATION"
+
+    allow_rem = client.patch("/api/cart/items/D0002", json={"quantity": 0}, headers=headers)
+    assert allow_rem.status_code == 200
+    assert "D0002" not in {i["dish_id"] for i in allow_rem.json()["items"]}

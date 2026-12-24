@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Clock, Flame, Plus, Search, ShieldAlert, Star } from 'lucide-react'
-import type { MenuResponse, RestaurantSummary, User } from '../types'
+import { Clock, Flame, Search, ShieldAlert, Star } from 'lucide-react'
+import type { Cart, MenuResponse, RestaurantSummary, User } from '../types'
 import { api } from '../api/client'
+import { DishQuantityControl } from './DishQuantityControl'
 import { DishThumbnail } from './DishThumbnail'
 import { extractPortionLabel, groupRestaurantDishes } from '../utils/menuGrouping'
 
@@ -20,10 +21,13 @@ const CUISINES = ['', 'South Indian', 'North Indian', 'Chinese', 'Biryani', 'Str
 interface Props {
   token: string
   user: User
+  cart: Cart | null
+  busyDishIds: Record<string, boolean>
   onAddDish: (dishId: string, restaurantId: string) => void
+  onUpdateQty: (dishId: string, quantity: number) => void
 }
 
-export function ExploreTab({ token, user, onAddDish }: Props) {
+export function ExploreTab({ token, user, cart, busyDishIds, onAddDish, onUpdateQty }: Props) {
   const [selectedCity, setSelectedCity] = useState<string>(user.city)
   const [query, setQuery] = useState('')
   const [cuisine, setCuisine] = useState('')
@@ -105,6 +109,14 @@ export function ExploreTab({ token, user, onAddDish }: Props) {
     () => (selectedMenu ? groupRestaurantDishes(selectedMenu.dishes) : []),
     [selectedMenu],
   )
+
+  const cartQtyByDishId = useMemo(() => {
+    const map = new Map<string, number>()
+    for (const item of cart?.items ?? []) {
+      map.set(item.dish_id, item.quantity)
+    }
+    return map
+  }, [cart])
 
   const menuCounts = useMemo(() => {
     if (!selectedMenu) return null
@@ -415,14 +427,15 @@ export function ExploreTab({ token, user, onAddDish }: Props) {
 
                           <div className="flex items-center justify-between gap-2 pt-1 border-t border-stone-100">
                             <span className="text-sm sm:text-base font-bold text-stone-900">₹{d.price}</span>
-                            <button
-                              type="button"
-                              disabled={blocked}
-                              onClick={() => onAddDish(d.id, d.restaurant_id)}
-                              className="shrink-0 inline-flex items-center gap-1 rounded-xl bg-brand-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-brand-700 active:scale-[0.98] disabled:bg-stone-300 disabled:shadow-none disabled:cursor-not-allowed"
-                            >
-                              <Plus className="h-3.5 w-3.5" /> Add
-                            </button>
+                            <DishQuantityControl
+                              dishId={d.id}
+                              restaurantId={d.restaurant_id}
+                              quantity={cartQtyByDishId.get(d.id) ?? 0}
+                              blocked={blocked}
+                              busy={Boolean(busyDishIds[d.id])}
+                              onAdd={onAddDish}
+                              onUpdateQty={onUpdateQty}
+                            />
                           </div>
                         </div>
                       </div>
@@ -580,14 +593,16 @@ export function ExploreTab({ token, user, onAddDish }: Props) {
 
                             <div className="flex items-center justify-between sm:justify-end gap-2.5 shrink-0 pt-0.5 sm:pt-0">
                               <span className="text-sm font-bold text-stone-900">₹{v.price}</span>
-                              <button
-                                type="button"
-                                disabled={blocked}
-                                onClick={() => onAddDish(v.id, v.restaurant_id)}
-                                className="inline-flex items-center gap-1 rounded-xl bg-brand-600 px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-brand-700 active:scale-[0.98] disabled:bg-stone-300 disabled:shadow-none disabled:cursor-not-allowed"
-                              >
-                                <Plus className="h-3.5 w-3.5" /> Add
-                              </button>
+                              <DishQuantityControl
+                                dishId={v.id}
+                                restaurantId={v.restaurant_id}
+                                quantity={cartQtyByDishId.get(v.id) ?? 0}
+                                blocked={blocked}
+                                busy={Boolean(busyDishIds[v.id])}
+                                compact
+                                onAdd={onAddDish}
+                                onUpdateQty={onUpdateQty}
+                              />
                             </div>
                           </div>
                         )
