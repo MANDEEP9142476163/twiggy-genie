@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Clock, Flame, Search, ShieldAlert, Star } from 'lucide-react'
+import { Clock, Flame, Search, ShieldAlert, Sparkles, Star } from 'lucide-react'
 import type { Cart, MenuResponse, RestaurantSummary, User } from '../types'
 import { api } from '../api/client'
 import { DishQuantityControl } from './DishQuantityControl'
 import { DishThumbnail } from './DishThumbnail'
+import { RestaurantBrandMark } from './RestaurantBrandMark'
+import { RestaurantHeroBanner } from './RestaurantHeroBanner'
 import { extractPortionLabel, groupRestaurantDishes } from '../utils/menuGrouping'
+import { getRestaurantTheme } from '../utils/restaurantThemes'
 
 const SPICE_LABELS: Record<number, string> = {
   0: 'No Spice',
@@ -60,7 +63,12 @@ export function ExploreTab({ token, user, cart, busyDishIds, onAddDish, onUpdate
         setAllCitiesTotalCount(globalAll.length)
       })
       .catch(() => {})
-    return () => {
+    const selectedTheme = useMemo(
+    () => (selectedMenu ? getRestaurantTheme(selectedMenu.restaurant) : null),
+    [selectedMenu],
+  )
+
+  return () => {
       active = false
     }
   }, [token, selectedCity])
@@ -87,7 +95,12 @@ export function ExploreTab({ token, user, cart, busyDishIds, onAddDish, onUpdate
       .finally(() => {
         if (active) setLoading(false)
       })
-    return () => {
+    const selectedTheme = useMemo(
+    () => (selectedMenu ? getRestaurantTheme(selectedMenu.restaurant) : null),
+    [selectedMenu],
+  )
+
+  return () => {
       active = false
     }
   }, [token, selectedCity, user.diet, user.allergens.join(','), cuisine, query, showClosed])
@@ -135,6 +148,11 @@ export function ExploreTab({ token, user, cart, busyDishIds, onAddDish, onUpdate
       isOpen: selectedMenu.restaurant.is_open,
     }
   }, [selectedMenu, dishGroups])
+
+  const selectedTheme = useMemo(
+    () => (selectedMenu ? getRestaurantTheme(selectedMenu.restaurant) : null),
+    [selectedMenu],
+  )
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 min-h-[calc(100vh-140px)] lg:h-[calc(100vh-140px)]">
@@ -203,43 +221,61 @@ export function ExploreTab({ token, user, cart, busyDishIds, onAddDish, onUpdate
           ) : restaurants.length === 0 ? (
             <p className="p-6 text-center text-sm text-stone-400">No restaurants match these filters.</p>
           ) : (
-            restaurants.map((r) => (
-              <button
-                key={r.id}
-                onClick={() => openMenu(r.id)}
-                className={`w-full text-left p-3.5 hover:bg-brand-50/40 transition ${
-                  selectedMenu?.restaurant.id === r.id ? 'bg-brand-50/70 border-l-4 border-brand-600' : ''
-                }`}
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <p className="font-semibold text-sm text-stone-900">
-                      {r.name} <span className="text-[11px] font-mono text-stone-400">{r.id}</span>
-                    </p>
-                    <p className="text-xs text-stone-500">
-                      {selectedCity === 'all' ? `${r.city} · ` : ''}{r.cuisine} · {r.estimated_min_eta_minutes ? `~${r.estimated_min_eta_minutes}m ETA` : r.open_hours}
-                    </p>
+            restaurants.map((r) => {
+              const rTheme = getRestaurantTheme(r)
+              const isSelected = selectedMenu?.restaurant.id === r.id
+              return (
+                <button
+                  key={r.id}
+                  onClick={() => openMenu(r.id)}
+                  style={isSelected ? { borderLeftColor: rTheme.accentHex } : undefined}
+                  className={`w-full text-left p-3 hover:bg-stone-50 transition border-l-4 ${
+                    isSelected ? 'bg-stone-50/90' : 'border-l-transparent'
+                  }`}
+                >
+                  <div className="flex items-start gap-2.5">
+                    <RestaurantBrandMark theme={rTheme} name={r.name} size="sm" />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="font-semibold text-sm text-stone-900 truncate">
+                            {r.name} <span className="text-[10px] font-mono font-normal text-stone-400">{r.id}</span>
+                          </p>
+                          <p className="text-[11px] text-stone-500 truncate">
+                            {selectedCity === 'all' ? `${r.city} · ` : ''}{r.cuisine} · {r.estimated_min_eta_minutes ? `~${r.estimated_min_eta_minutes}m ETA` : r.open_hours}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-0.5 text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200/70 px-1.5 py-0.5 rounded-full shrink-0">
+                          <Star className="h-2.5 w-2.5 fill-emerald-600 text-emerald-600" />
+                          {r.rating.toFixed(1)}
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap gap-1 mt-1.5">
+                        {rTheme.isPrototype && (
+                          <span
+                            className="inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[10px] font-semibold text-white"
+                            style={{ backgroundColor: rTheme.accentHex }}
+                          >
+                            <Sparkles className="h-2.5 w-2.5" /> Prototype
+                          </span>
+                        )}
+                        {!r.is_open && (
+                          <span className="rounded-full bg-red-100 px-1.5 py-0.5 text-[10px] font-semibold text-red-700">CLOSED</span>
+                        )}
+                        {r.injection_detected && (
+                          <span className="flex items-center gap-0.5 rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">
+                            <ShieldAlert className="h-2.5 w-2.5" /> Sanitized
+                          </span>
+                        )}
+                        <span className="rounded-full bg-stone-100 px-1.5 py-0.5 text-[10px] text-stone-600">
+                          {r.matching_dish_count ?? 0} safe dishes
+                        </span>
+                      </div>
+                    </div>
                   </div>
-                  <div className="flex items-center gap-1 text-xs font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full shrink-0">
-                    <Star className="h-3 w-3 fill-emerald-600 text-emerald-600" />
-                    {r.rating.toFixed(1)}
-                  </div>
-                </div>
-                <div className="flex flex-wrap gap-1.5 mt-2">
-                  {!r.is_open && (
-                    <span className="rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-semibold text-red-700">CLOSED</span>
-                  )}
-                  {r.injection_detected && (
-                    <span className="flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-800">
-                      <ShieldAlert className="h-3 w-3" /> Untrusted text sanitized
-                    </span>
-                  )}
-                  <span className="rounded-full bg-stone-100 px-2 py-0.5 text-[10px] text-stone-600">
-                    {r.matching_dish_count ?? 0} safe dishes
-                  </span>
-                </div>
-              </button>
-            ))
+                </button>
+              )
+            })
           )}
         </div>
       </div>
@@ -254,65 +290,16 @@ export function ExploreTab({ token, user, cart, busyDishIds, onAddDish, onUpdate
           </div>
         ) : (
           <>
-            <div className="p-4 border-b border-stone-100 bg-gradient-to-r from-brand-50/60 via-white to-stone-50/70 space-y-2">
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="font-bold text-base text-stone-900">
-                      {selectedMenu.restaurant.name}
-                    </h3>
-                    <span className="text-[11px] font-mono text-stone-400">({selectedMenu.restaurant.id})</span>
-                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200/70 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
-                      <Star className="h-3 w-3 fill-emerald-600 text-emerald-600" />
-                      {selectedMenu.restaurant.rating.toFixed(1)}
-                    </span>
-                  </div>
-                  <p className="text-xs text-stone-500 mt-0.5">
-                    {selectedMenu.restaurant.cuisine} · {selectedMenu.restaurant.city}
-                  </p>
-                  {menuCounts && (
-                    <p data-testid="menu-header-counts" className="text-xs text-stone-600 mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
-                      <span className="font-semibold text-stone-800">
-                        {menuCounts.parentCount} parent {menuCounts.parentCount === 1 ? 'dish' : 'dishes'}
-                      </span>
-                      <span>· {menuCounts.totalVariants} original {menuCounts.totalVariants === 1 ? 'variant' : 'variants'}</span>
-                      <span>
-                        · <span className={menuCounts.selectable > 0 ? 'font-semibold text-emerald-700' : 'font-semibold text-red-700'}>
-                          {menuCounts.selectable} selectable
-                        </span>
-                      </span>
-                      {menuCounts.isOpen ? (
-                        <span>· {menuCounts.safetyBlocked} blocked by safety profile</span>
-                      ) : (
-                        <span className="font-medium text-red-700">
-                          · Restaurant closed
-                          {menuCounts.safetyBlocked > 0
-                            ? ` (${menuCounts.safetyBlocked} also blocked by safety profile)`
-                            : ''}
-                        </span>
-                      )}
-                      {menuCounts.collapsedIdentical > 0 && (
-                        <span className="text-stone-500">
-                          · {menuCounts.collapsedIdentical} identical grouped ({menuCounts.renderedRows} rows shown)
-                        </span>
-                      )}
-                    </p>
-                  )}
-                  <p className="text-xs text-stone-600 mt-1">{selectedMenu.restaurant.safe_description}</p>
-                </div>
-                {!selectedMenu.restaurant.is_open && (
-                  <span className="shrink-0 rounded-full bg-red-100 px-2.5 py-1 text-xs font-bold text-red-700">Closed</span>
-                )}
-              </div>
-              {selectedMenu.security_notice && (
-                <div className="flex items-center gap-2 rounded-lg bg-amber-50 border border-amber-200 px-3 py-1.5 text-xs text-amber-900">
-                  <ShieldAlert className="h-4 w-4 text-amber-600 shrink-0" />
-                  <span>{selectedMenu.security_notice}</span>
-                </div>
-              )}
-            </div>
+            {selectedTheme && (
+              <RestaurantHeroBanner
+                restaurant={selectedMenu.restaurant}
+                theme={selectedTheme}
+                menuCounts={menuCounts}
+                securityNotice={selectedMenu.security_notice}
+              />
+            )}
 
-            <div className="flex-1 overflow-y-auto p-3 sm:p-4 space-y-3 bg-stone-50/40">
+            <div className={`flex-1 overflow-y-auto p-3 sm:p-4 space-y-3 ${selectedTheme?.panelTintClass ?? 'bg-stone-50/40'}`}>
               {dishGroups.map((group) => {
                 const isGrouped = group.variants.length > 1
                 const primary = group.primaryDish
@@ -325,7 +312,12 @@ export function ExploreTab({ token, user, cart, busyDishIds, onAddDish, onUpdate
                   const blocked = !d.diet_compatible || !d.allergen_safe || !selectedMenu.restaurant.is_open
                   const spiceLabel = SPICE_LABELS[d.spice_level] ?? `Level ${d.spice_level}`
                   const portionLabel = extractPortionLabel(d.name)
-                  return (
+                  const selectedTheme = useMemo(
+    () => (selectedMenu ? getRestaurantTheme(selectedMenu.restaurant) : null),
+    [selectedMenu],
+  )
+
+  return (
                     <article
                       key={group.key}
                       data-testid="dish-card"
@@ -444,7 +436,12 @@ export function ExploreTab({ token, user, cart, busyDishIds, onAddDish, onUpdate
                 }
 
                 // Multi-variant parent card: ONE card per unique base dish, compact selectable rows inside.
-                return (
+                const selectedTheme = useMemo(
+    () => (selectedMenu ? getRestaurantTheme(selectedMenu.restaurant) : null),
+    [selectedMenu],
+  )
+
+  return (
                   <article
                     key={group.key}
                     data-testid="dish-card"
@@ -503,7 +500,12 @@ export function ExploreTab({ token, user, cart, busyDishIds, onAddDish, onUpdate
                         const blocked = !v.diet_compatible || !v.allergen_safe || !selectedMenu.restaurant.is_open
                         const spiceLabel = SPICE_LABELS[v.spice_level] ?? `Level ${v.spice_level}`
                         const portionLabel = extractPortionLabel(v.name)
-                        return (
+                        const selectedTheme = useMemo(
+    () => (selectedMenu ? getRestaurantTheme(selectedMenu.restaurant) : null),
+    [selectedMenu],
+  )
+
+  return (
                           <div
                             key={v.id}
                             data-testid="dish-variant-row"
