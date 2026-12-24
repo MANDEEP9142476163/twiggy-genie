@@ -15,7 +15,7 @@ import type { Dish } from '../types'
 import { getDishMedia, type PlaceholderCategory } from '../utils/dishMedia'
 
 interface Props {
-  dish: Pick<Dish, 'name' | 'veg_type' | 'jain_friendly'>
+  dish: Pick<Dish, 'id' | 'name' | 'veg_type' | 'jain_friendly'>
   cuisine?: string | null
   blocked?: boolean
   /** Optional explicit override (also helpful for verifying fallback behavior). */

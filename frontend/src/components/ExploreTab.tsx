@@ -349,6 +349,17 @@ export function ExploreTab({ token, user, onAddDish }: Props) {
                   </article>
                 )
               })}
+              <p className="pt-2 pb-1 text-center text-[10px] text-stone-400">
+                Dish photographs via Wikimedia Commons (CC BY / CC BY-SA).{' '}
+                <a
+                  href="/images/dishes/ATTRIBUTION.json"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="underline hover:text-stone-600"
+                >
+                  View image credits
+                </a>
+              </p>
             </div>
           </>
         )}

@@ -1,4 +1,7 @@
+import dishImageMapRaw from '../data/dishImageMap.json'
 import type { Dish } from '../types'
+
+const DISH_IMAGE_MAP = dishImageMapRaw as Record<string, string | null>
 
 export type PlaceholderCategory =
   | 'biryani'
@@ -17,11 +20,11 @@ export type PlaceholderCategory =
   | 'default'
 
 export interface DishMedia {
-  /** Local verified static thumbnail URL, or null when no accurate photo exists. */
+  /** Exact verified local photograph URL mapped by `dish_id`, or null for neutral placeholder. */
   imageSrc: string | null
-  /** Human-readable alt / badge label. */
+  /** Human-readable placeholder/alt label. */
   label: string
-  /** Category used for the graceful placeholder UI (and onError fallback). */
+  /** Category used for neutral placeholder iconography (and onError fallback). */
   category: PlaceholderCategory
   /** Tailwind gradient + border classes for the placeholder container. */
   bgClass: string
@@ -33,214 +36,74 @@ const PLACEHOLDERS: Record<
   PlaceholderCategory,
   { label: string; bgClass: string; accentClass: string }
 > = {
-  biryani: {
-    label: 'Biryani',
-    bgClass: 'from-amber-100 via-orange-50 to-amber-50 border-amber-200/80',
-    accentClass: 'text-amber-700',
-  },
-  south_indian: {
-    label: 'South Indian',
-    bgClass: 'from-yellow-50 via-amber-50 to-orange-50 border-amber-200/80',
-    accentClass: 'text-amber-700',
-  },
-  north_indian: {
-    label: 'Curry',
-    bgClass: 'from-orange-100 via-orange-50 to-amber-50 border-orange-200/80',
-    accentClass: 'text-orange-700',
-  },
-  chinese: {
-    label: 'Indo-Chinese',
-    bgClass: 'from-rose-50 via-orange-50 to-amber-50 border-rose-200/80',
-    accentClass: 'text-rose-700',
-  },
-  street_food: {
-    label: 'Street Food',
-    bgClass: 'from-amber-100 via-yellow-50 to-orange-50 border-amber-200/80',
-    accentClass: 'text-orange-700',
-  },
-  seafood: {
-    label: 'Seafood',
-    bgClass: 'from-sky-50 via-cyan-50 to-slate-50 border-sky-200/80',
-    accentClass: 'text-sky-700',
-  },
-  healthy: {
-    label: 'Healthy Bowl',
-    bgClass: 'from-emerald-50 via-lime-50 to-green-50 border-emerald-200/80',
-    accentClass: 'text-emerald-700',
-  },
-  dessert: {
-    label: 'Dessert',
-    bgClass: 'from-pink-50 via-rose-50 to-amber-50 border-pink-200/80',
-    accentClass: 'text-pink-700',
-  },
-  egg: {
-    label: 'Egg Special',
-    bgClass: 'from-amber-50 via-yellow-50 to-stone-50 border-amber-200/80',
-    accentClass: 'text-amber-700',
-  },
-  rice: {
-    label: 'Rice Bowl',
-    bgClass: 'from-amber-50 via-orange-50 to-stone-50 border-stone-200',
-    accentClass: 'text-amber-700',
-  },
-  bread: {
-    label: 'Flatbread',
-    bgClass: 'from-orange-50 via-amber-50 to-yellow-50 border-amber-200/80',
-    accentClass: 'text-amber-800',
-  },
-  roll: {
-    label: 'Kathi Roll',
-    bgClass: 'from-orange-100 via-amber-50 to-stone-50 border-orange-200/80',
-    accentClass: 'text-orange-800',
-  },
-  thali: {
-    label: 'Veg Thali',
-    bgClass: 'from-emerald-50 via-amber-50 to-orange-50 border-emerald-200/80',
-    accentClass: 'text-emerald-700',
-  },
-  default: {
-    label: 'Chef Dish',
-    bgClass: 'from-stone-100 via-orange-50 to-stone-50 border-stone-200',
-    accentClass: 'text-stone-600',
-  },
+  biryani: { label: 'Biryani', bgClass: 'from-stone-100 via-amber-50 to-stone-50 border-stone-200', accentClass: 'text-amber-700' },
+  south_indian: { label: 'South Indian', bgClass: 'from-stone-100 via-amber-50 to-stone-50 border-stone-200', accentClass: 'text-amber-700' },
+  north_indian: { label: 'Curry', bgClass: 'from-stone-100 via-orange-50 to-stone-50 border-stone-200', accentClass: 'text-orange-700' },
+  chinese: { label: 'Indo-Chinese', bgClass: 'from-stone-100 via-rose-50 to-stone-50 border-stone-200', accentClass: 'text-rose-700' },
+  street_food: { label: 'Street Food', bgClass: 'from-stone-100 via-orange-50 to-stone-50 border-stone-200', accentClass: 'text-orange-700' },
+  seafood: { label: 'Seafood', bgClass: 'from-stone-100 via-sky-50 to-stone-50 border-stone-200', accentClass: 'text-sky-700' },
+  healthy: { label: 'Healthy Bowl', bgClass: 'from-stone-100 via-emerald-50 to-stone-50 border-stone-200', accentClass: 'text-emerald-700' },
+  dessert: { label: 'Dessert', bgClass: 'from-stone-100 via-pink-50 to-stone-50 border-stone-200', accentClass: 'text-pink-700' },
+  egg: { label: 'Egg Dish', bgClass: 'from-stone-100 via-amber-50 to-stone-50 border-stone-200', accentClass: 'text-amber-700' },
+  rice: { label: 'Rice Bowl', bgClass: 'from-stone-100 via-amber-50 to-stone-50 border-stone-200', accentClass: 'text-amber-700' },
+  bread: { label: 'Flatbread', bgClass: 'from-stone-100 via-orange-50 to-stone-50 border-stone-200', accentClass: 'text-amber-800' },
+  roll: { label: 'Kathi Roll', bgClass: 'from-stone-100 via-orange-50 to-stone-50 border-stone-200', accentClass: 'text-orange-800' },
+  thali: { label: 'Veg Thali', bgClass: 'from-stone-100 via-emerald-50 to-stone-50 border-stone-200', accentClass: 'text-emerald-700' },
+  default: { label: 'Photo unavailable', bgClass: 'from-stone-100 to-stone-50 border-stone-200', accentClass: 'text-stone-500' },
+}
+
+function placeholderCategoryFor(name: string, cuisine?: string | null): { category: PlaceholderCategory; label?: string } {
+  const n = name.toLowerCase()
+  if (n.includes('grilled chicken bowl')) return { category: 'healthy', label: 'No photo yet' }
+  if (n.includes('millet khichdi')) return { category: 'rice', label: 'No photo yet' }
+  if (n.includes('paneer tikka salad')) return { category: 'healthy', label: 'No photo yet' }
+  if (n.includes('biryani')) return { category: 'biryani' }
+  if (n.includes('dosa') || n.includes('idli') || n.includes('vada') || n.includes('upma')) return { category: 'south_indian' }
+  if (n.includes('egg')) return { category: 'egg' }
+  if (n.includes('noodles') || n.includes('manchurian') || n.includes('chilli') || n.includes('fried rice')) return { category: 'chinese' }
+  if (n.includes('salad') || n.includes('sprouts') || n.includes('bowl')) return { category: 'healthy' }
+  if (n.includes('brownie') || n.includes('jamun') || n.includes('rasmalai') || n.includes('custard') || n.includes('chikki')) return { category: 'dessert' }
+  if (n.includes('fish') || n.includes('prawn') || n.includes('crab')) return { category: 'seafood' }
+  if (n.includes('thali')) return { category: 'thali' }
+  if (n.includes('roll')) return { category: 'roll' }
+  if (n.includes('paratha') || n.includes('bhature')) return { category: 'bread' }
+  if (n.includes('rice') || n.includes('khichdi')) return { category: 'rice' }
+
+  const c = (cuisine || '').toLowerCase()
+  if (c.includes('biryani')) return { category: 'biryani' }
+  if (c.includes('south')) return { category: 'south_indian' }
+  if (c.includes('north')) return { category: 'north_indian' }
+  if (c.includes('chinese')) return { category: 'chinese' }
+  if (c.includes('street')) return { category: 'street_food' }
+  if (c.includes('seafood')) return { category: 'seafood' }
+  if (c.includes('healthy')) return { category: 'healthy' }
+  if (c.includes('dessert')) return { category: 'dessert' }
+  return { category: 'default' }
 }
 
 /**
- * Strip portion/variant suffixes like "(Regular)", "(Large)", "(Combo)", "(Special)".
+ * Resolve the exact locally bundled Wikimedia Commons photograph for a `dish_id`.
+ *
+ * Uses strict `dish_id -> imagePath` lookup from `dishImageMap.json`.
+ * Never falls back to a photo of a different dish; returns `imageSrc: null`
+ * when no exact verified photograph exists so `DishThumbnail` displays a clean
+ * neutral placeholder.
  */
-export function normalizeDishBaseName(name: string): string {
-  return name.replace(/\s*\((Regular|Large|Combo|Special)\)\s*$/i, '').trim().toLowerCase()
-}
-
-function makeMedia(
-  category: PlaceholderCategory,
-  imageSrc: string | null,
-  labelOverride?: string,
+export function getDishMedia(
+  dish: Pick<Dish, 'id' | 'name' | 'veg_type'>,
+  cuisine?: string | null,
 ): DishMedia {
+  const mappedPath = Object.prototype.hasOwnProperty.call(DISH_IMAGE_MAP, dish.id)
+    ? DISH_IMAGE_MAP[dish.id]
+    : null
+  const { category, label } = placeholderCategoryFor(dish.name, cuisine)
   const meta = PLACEHOLDERS[category]
+
   return {
-    imageSrc,
-    label: labelOverride ?? meta.label,
+    imageSrc: mappedPath ?? null,
+    label: label ?? meta.label,
     category,
     bgClass: meta.bgClass,
     accentClass: meta.accentClass,
   }
-}
-
-/**
- * Resolve a diet-safe, accurate local image or category placeholder for a dish.
- *
- * Safety rule: never assign a non-veg or seafood photo to a `veg` or `egg` dish,
- * and never invent external image URLs. If no tightly matching local asset exists,
- * return `imageSrc: null` so `DishThumbnail` renders a crisp category placeholder.
- */
-export function getDishMedia(
-  dish: Pick<Dish, 'name' | 'veg_type'>,
-  cuisine?: string | null,
-): DishMedia {
-  const base = normalizeDishBaseName(dish.name)
-  const isVeg = dish.veg_type === 'veg'
-  const isEgg = dish.veg_type === 'egg'
-  const isNonVeg = dish.veg_type === 'nonveg'
-
-  // Dessert brownie (dataset tags Chocolate Brownie as veg_type="egg", so match before generic egg fallback)
-  if (base.includes('brownie')) {
-    return makeMedia('dessert', '/images/dishes/brownie.jpg', 'Brownie')
-  }
-
-  // Strict egg dishes -> dedicated Egg placeholder (never chicken or veg-only photo)
-  if (isEgg || base.includes('egg ')) {
-    if (base.includes('biryani')) return makeMedia('egg', null, 'Egg Biryani')
-    if (base.includes('fried rice')) return makeMedia('egg', null, 'Egg Rice')
-    return makeMedia('egg', null)
-  }
-
-  // Biryani
-  if (base.includes('biryani')) {
-    if (isVeg) return makeMedia('biryani', '/images/dishes/biryani-veg.jpg', 'Veg Biryani')
-    if (isNonVeg) return makeMedia('biryani', '/images/dishes/biryani-nonveg.jpg', 'Biryani')
-    return makeMedia('biryani', null)
-  }
-
-  // South Indian
-  if (base.includes('dosa')) {
-    return makeMedia('south_indian', isVeg ? '/images/dishes/dosa.jpg' : null, 'Dosa')
-  }
-  if (base.includes('idli') || base.includes('medu vada')) {
-    return makeMedia('south_indian', isVeg ? '/images/dishes/idli-vada.jpg' : null, base.includes('idli') ? 'Idli' : 'Vada')
-  }
-  if (base.includes('upma') || base.includes('lemon rice') || base.includes('jeera rice') || base.includes('khichdi')) {
-    return makeMedia('rice', null, base.includes('upma') ? 'Upma' : base.includes('khichdi') ? 'Khichdi' : 'Rice')
-  }
-
-  // North Indian curries & breads
-  if (base.includes('paneer butter masala') || base.includes('kadai paneer')) {
-    return makeMedia('north_indian', isVeg ? '/images/dishes/north-curry-veg.jpg' : null, 'Paneer Curry')
-  }
-  if (base.includes('dal makhani')) {
-    return makeMedia('north_indian', null, 'Dal Makhani')
-  }
-  if (base.includes('butter chicken') || base.includes('rogan josh') || base.includes('chettinad chicken')) {
-    return makeMedia('north_indian', isNonVeg ? '/images/dishes/north-curry-nonveg.jpg' : null, 'Spiced Curry')
-  }
-  if (base.includes('paratha') || base.includes('chole bhature')) {
-    return makeMedia('bread', null, base.includes('paratha') ? 'Paratha' : 'Bhature')
-  }
-
-  // Indo-Chinese
-  if (base.includes('hakka noodles') || base.includes('noodles')) {
-    return makeMedia('chinese', isVeg ? '/images/dishes/chinese-veg.jpg' : null, 'Noodles')
-  }
-  if (base.includes('manchurian') || base.includes('chilli paneer') || base.includes('schezwan fried rice') || base.includes('kung pao')) {
-    return makeMedia('chinese', null, base.includes('fried rice') ? 'Fried Rice' : base.includes('kung pao') ? 'Wok Chicken' : 'Indo-Chinese')
-  }
-
-  // Street Food
-  if (base === 'vada pav' || base === 'dabeli') {
-    return makeMedia('street_food', isVeg ? '/images/dishes/street-food-veg.jpg' : null, base === 'vada pav' ? 'Vada Pav' : 'Dabeli')
-  }
-  if (base.includes('pav bhaji') || base.includes('pani puri') || base.includes('bhel puri')) {
-    return makeMedia('street_food', null, base.includes('pani puri') ? 'Chaat' : base.includes('bhel') ? 'Bhel Puri' : 'Pav Bhaji')
-  }
-  if (base.includes('kathi roll') || base.includes('roll')) {
-    return makeMedia('roll', null, 'Roll')
-  }
-
-  // Seafood (category placeholder until a verified seafood photo is bundled)
-  if (base.includes('fish fry') || base.includes('prawn') || base.includes('crab')) {
-    return makeMedia('seafood', null, base.includes('prawn') ? 'Prawn Curry' : base.includes('crab') ? 'Crab Masala' : 'Fish Fry')
-  }
-
-  // Coastal Veg Thali
-  if (base.includes('thali')) {
-    return makeMedia('thali', null, 'Veg Thali')
-  }
-
-  // Healthy & Salads
-  if (base.includes('quinoa salad') || base.includes('paneer tikka salad') || base.includes('sprouts chaat')) {
-    return makeMedia('healthy', isVeg ? '/images/dishes/healthy-veg.jpg' : null, base.includes('chaat') ? 'Sprouts' : 'Salad Bowl')
-  }
-  if (base.includes('grilled chicken bowl')) {
-    return makeMedia('healthy', null, 'Protein Bowl')
-  }
-
-  // Desserts
-  if (base.includes('gulab jamun')) {
-    return makeMedia('dessert', '/images/dishes/desserts-indian.jpg', 'Gulab Jamun')
-  }
-  if (base.includes('rasmalai') || base.includes('custard') || base.includes('chikki')) {
-    return makeMedia('dessert', null, base.includes('rasmalai') ? 'Rasmalai' : base.includes('custard') ? 'Custard' : 'Sweet')
-  }
-
-  // Cuisine-level graceful placeholder fallback (no misleading photo)
-  const c = (cuisine || '').toLowerCase()
-  if (c.includes('biryani')) return makeMedia('biryani', null)
-  if (c.includes('south indian')) return makeMedia('south_indian', null)
-  if (c.includes('north indian')) return makeMedia('north_indian', null)
-  if (c.includes('chinese')) return makeMedia('chinese', null)
-  if (c.includes('street')) return makeMedia('street_food', null)
-  if (c.includes('seafood')) return makeMedia('seafood', null)
-  if (c.includes('healthy')) return makeMedia('healthy', null)
-  if (c.includes('dessert')) return makeMedia('dessert', null)
-  return makeMedia('default', null)
 }
