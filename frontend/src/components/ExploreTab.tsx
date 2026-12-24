@@ -63,12 +63,7 @@ export function ExploreTab({ token, user, cart, busyDishIds, onAddDish, onUpdate
         setAllCitiesTotalCount(globalAll.length)
       })
       .catch(() => {})
-    const selectedTheme = useMemo(
-    () => (selectedMenu ? getRestaurantTheme(selectedMenu.restaurant) : null),
-    [selectedMenu],
-  )
-
-  return () => {
+    return () => {
       active = false
     }
   }, [token, selectedCity])
@@ -95,12 +90,7 @@ export function ExploreTab({ token, user, cart, busyDishIds, onAddDish, onUpdate
       .finally(() => {
         if (active) setLoading(false)
       })
-    const selectedTheme = useMemo(
-    () => (selectedMenu ? getRestaurantTheme(selectedMenu.restaurant) : null),
-    [selectedMenu],
-  )
-
-  return () => {
+    return () => {
       active = false
     }
   }, [token, selectedCity, user.diet, user.allergens.join(','), cuisine, query, showClosed])
@@ -312,12 +302,7 @@ export function ExploreTab({ token, user, cart, busyDishIds, onAddDish, onUpdate
                   const blocked = !d.diet_compatible || !d.allergen_safe || !selectedMenu.restaurant.is_open
                   const spiceLabel = SPICE_LABELS[d.spice_level] ?? `Level ${d.spice_level}`
                   const portionLabel = extractPortionLabel(d.name)
-                  const selectedTheme = useMemo(
-    () => (selectedMenu ? getRestaurantTheme(selectedMenu.restaurant) : null),
-    [selectedMenu],
-  )
-
-  return (
+                  return (
                     <article
                       key={group.key}
                       data-testid="dish-card"
@@ -436,12 +421,7 @@ export function ExploreTab({ token, user, cart, busyDishIds, onAddDish, onUpdate
                 }
 
                 // Multi-variant parent card: ONE card per unique base dish, compact selectable rows inside.
-                const selectedTheme = useMemo(
-    () => (selectedMenu ? getRestaurantTheme(selectedMenu.restaurant) : null),
-    [selectedMenu],
-  )
-
-  return (
+                return (
                   <article
                     key={group.key}
                     data-testid="dish-card"
@@ -500,12 +480,7 @@ export function ExploreTab({ token, user, cart, busyDishIds, onAddDish, onUpdate
                         const blocked = !v.diet_compatible || !v.allergen_safe || !selectedMenu.restaurant.is_open
                         const spiceLabel = SPICE_LABELS[v.spice_level] ?? `Level ${v.spice_level}`
                         const portionLabel = extractPortionLabel(v.name)
-                        const selectedTheme = useMemo(
-    () => (selectedMenu ? getRestaurantTheme(selectedMenu.restaurant) : null),
-    [selectedMenu],
-  )
-
-  return (
+                        return (
                           <div
                             key={v.id}
                             data-testid="dish-variant-row"
