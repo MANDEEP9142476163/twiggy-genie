@@ -106,6 +106,24 @@ export function ExploreTab({ token, user, onAddDish }: Props) {
     [selectedMenu],
   )
 
+  const menuCounts = useMemo(() => {
+    if (!selectedMenu) return null
+    const totalVariants = selectedMenu.dishes.length
+    const collapsedIdentical = dishGroups.reduce((sum, g) => sum + g.collapsedIdenticalCount, 0)
+    const renderedRows = dishGroups.reduce((sum, g) => sum + g.variants.length, 0)
+    const safetyBlocked = selectedMenu.dishes.filter((d) => !d.diet_compatible || !d.allergen_safe).length
+    const selectable = selectedMenu.restaurant.is_open ? totalVariants - safetyBlocked : 0
+    return {
+      parentCount: dishGroups.length,
+      totalVariants,
+      collapsedIdentical,
+      renderedRows,
+      safetyBlocked,
+      selectable,
+      isOpen: selectedMenu.restaurant.is_open,
+    }
+  }, [selectedMenu, dishGroups])
+
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 min-h-[calc(100vh-140px)] lg:h-[calc(100vh-140px)]">
       {/* Restaurant List */}
@@ -238,9 +256,36 @@ export function ExploreTab({ token, user, onAddDish }: Props) {
                     </span>
                   </div>
                   <p className="text-xs text-stone-500 mt-0.5">
-                    {selectedMenu.restaurant.cuisine} · {selectedMenu.restaurant.city} · {dishGroups.length} dishes ({selectedMenu.dishes.length} variants
-                    {selectedMenu.filtered_out_count > 0 ? `, ${selectedMenu.filtered_out_count} hidden by safety profile` : ''})
+                    {selectedMenu.restaurant.cuisine} · {selectedMenu.restaurant.city}
                   </p>
+                  {menuCounts && (
+                    <p data-testid="menu-header-counts" className="text-xs text-stone-600 mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                      <span className="font-semibold text-stone-800">
+                        {menuCounts.parentCount} parent {menuCounts.parentCount === 1 ? 'dish' : 'dishes'}
+                      </span>
+                      <span>· {menuCounts.totalVariants} original {menuCounts.totalVariants === 1 ? 'variant' : 'variants'}</span>
+                      <span>
+                        · <span className={menuCounts.selectable > 0 ? 'font-semibold text-emerald-700' : 'font-semibold text-red-700'}>
+                          {menuCounts.selectable} selectable
+                        </span>
+                      </span>
+                      {menuCounts.isOpen ? (
+                        <span>· {menuCounts.safetyBlocked} blocked by safety profile</span>
+                      ) : (
+                        <span className="font-medium text-red-700">
+                          · Restaurant closed
+                          {menuCounts.safetyBlocked > 0
+                            ? ` (${menuCounts.safetyBlocked} also blocked by safety profile)`
+                            : ''}
+                        </span>
+                      )}
+                      {menuCounts.collapsedIdentical > 0 && (
+                        <span className="text-stone-500">
+                          · {menuCounts.collapsedIdentical} identical grouped ({menuCounts.renderedRows} rows shown)
+                        </span>
+                      )}
+                    </p>
+                  )}
                   <p className="text-xs text-stone-600 mt-1">{selectedMenu.restaurant.safe_description}</p>
                 </div>
                 {!selectedMenu.restaurant.is_open && (
