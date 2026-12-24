@@ -1,7 +1,17 @@
 import { useEffect, useState } from 'react'
-import { Flame, Plus, Search, ShieldAlert, Star } from 'lucide-react'
+import { Clock, Flame, Plus, Search, ShieldAlert, Star } from 'lucide-react'
 import type { MenuResponse, RestaurantSummary, User } from '../types'
 import { api } from '../api/client'
+import { DishThumbnail } from './DishThumbnail'
+
+const SPICE_LABELS: Record<number, string> = {
+  0: 'No Spice',
+  1: 'Mild',
+  2: 'Light',
+  3: 'Medium',
+  4: 'Spicy',
+  5: 'Fiery',
+}
 
 const CITIES = ['Bengaluru', 'Chennai', 'Delhi', 'Hyderabad', 'Mumbai', 'Pune']
 const CUISINES = ['', 'South Indian', 'North Indian', 'Chinese', 'Biryani', 'Street Food', 'Healthy', 'Desserts', 'Seafood']
@@ -208,16 +218,27 @@ export function ExploreTab({ token, user, onAddDish }: Props) {
           </div>
         ) : (
           <>
-            <div className="p-4 border-b border-stone-100 bg-stone-50/70 space-y-2">
-              <div className="flex items-start justify-between">
-                <div>
-                  <h3 className="font-bold text-base text-stone-900">
-                    {selectedMenu.restaurant.name} <span className="text-xs font-mono text-stone-400">({selectedMenu.restaurant.id})</span>
-                  </h3>
-                  <p className="text-xs text-stone-600 mt-0.5">{selectedMenu.restaurant.safe_description}</p>
+            <div className="p-4 border-b border-stone-100 bg-gradient-to-r from-brand-50/60 via-white to-stone-50/70 space-y-2">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="font-bold text-base text-stone-900">
+                      {selectedMenu.restaurant.name}
+                    </h3>
+                    <span className="text-[11px] font-mono text-stone-400">({selectedMenu.restaurant.id})</span>
+                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200/70 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
+                      <Star className="h-3 w-3 fill-emerald-600 text-emerald-600" />
+                      {selectedMenu.restaurant.rating.toFixed(1)}
+                    </span>
+                  </div>
+                  <p className="text-xs text-stone-500 mt-0.5">
+                    {selectedMenu.restaurant.cuisine} · {selectedMenu.restaurant.city} · {selectedMenu.dishes.length} dishes shown
+                    {selectedMenu.filtered_out_count > 0 ? ` (${selectedMenu.filtered_out_count} hidden by safety profile)` : ''}
+                  </p>
+                  <p className="text-xs text-stone-600 mt-1">{selectedMenu.restaurant.safe_description}</p>
                 </div>
                 {!selectedMenu.restaurant.is_open && (
-                  <span className="rounded-full bg-red-100 px-2.5 py-1 text-xs font-bold text-red-700">Closed</span>
+                  <span className="shrink-0 rounded-full bg-red-100 px-2.5 py-1 text-xs font-bold text-red-700">Closed</span>
                 )}
               </div>
               {selectedMenu.security_notice && (
@@ -228,42 +249,104 @@ export function ExploreTab({ token, user, onAddDish }: Props) {
               )}
             </div>
 
-            <div className="flex-1 overflow-y-auto divide-y divide-stone-100 px-4">
+            <div className="flex-1 overflow-y-auto p-3 sm:p-4 space-y-2.5 bg-stone-50/40">
               {selectedMenu.dishes.map((d) => {
                 const blocked = !d.diet_compatible || !d.allergen_safe || !selectedMenu.restaurant.is_open
+                const spiceLabel = SPICE_LABELS[d.spice_level] ?? `Level ${d.spice_level}`
                 return (
-                  <div key={d.id} className={`py-3 flex items-center justify-between gap-3 ${blocked ? 'opacity-55' : ''}`}>
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2">
-                        <span className={`h-2.5 w-2.5 rounded-full shrink-0 ${d.veg_type === 'veg' ? 'bg-emerald-600' : d.veg_type === 'egg' ? 'bg-amber-500' : 'bg-red-600'}`} />
-                        <p className="font-semibold text-sm text-stone-900 truncate">{d.name}</p>
-                        <span className="text-[10px] font-mono text-stone-400">{d.id}</span>
-                        {d.jain_friendly && (
-                          <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-800">Jain</span>
-                        )}
+                  <article
+                    key={d.id}
+                    className={`group rounded-2xl border bg-white p-3 shadow-sm transition hover:shadow-md ${
+                      blocked
+                        ? 'border-stone-200 bg-stone-50/70 opacity-75'
+                        : 'border-stone-200/90 hover:border-brand-200'
+                    }`}
+                  >
+                    <div className="flex gap-3">
+                      <DishThumbnail
+                        dish={d}
+                        cuisine={selectedMenu.restaurant.cuisine}
+                        blocked={blocked}
+                      />
+
+                      <div className="min-w-0 flex-1 flex flex-col justify-between gap-2">
+                        <div>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <p className="font-semibold text-sm text-stone-900 leading-snug">{d.name}</p>
+                            <span className="text-[10px] font-mono text-stone-400">{d.id}</span>
+                            {d.jain_friendly && (
+                              <span className="rounded-full bg-emerald-100 border border-emerald-200/70 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-800">
+                                Jain
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-stone-600">
+                            <span className="inline-flex items-center gap-1">
+                              <Clock className="h-3.5 w-3.5 text-stone-400" />
+                              {d.eta_minutes !== null ? `~${d.eta_minutes}m` : `${d.prep_minutes}m prep`}
+                            </span>
+                            <span
+                              className={`inline-flex items-center gap-1 font-medium ${
+                                d.spice_level >= 4
+                                  ? 'text-red-600'
+                                  : d.spice_level >= 2
+                                    ? 'text-brand-600'
+                                    : 'text-stone-500'
+                              }`}
+                              title={`Spice level ${d.spice_level} out of 5`}
+                            >
+                              <Flame className="h-3.5 w-3.5" />
+                              {spiceLabel} ({d.spice_level}/5)
+                            </span>
+                            <span className="inline-flex items-center gap-0.5 text-emerald-700 font-medium">
+                              <Star className="h-3 w-3 fill-emerald-600 text-emerald-600" />
+                              {d.rating.toFixed(1)}
+                            </span>
+                          </div>
+
+                          {/* Always show actual declared dish allergens */}
+                          <div className="mt-1.5 flex flex-wrap items-center gap-1">
+                            {d.allergens.length > 0 ? (
+                              <>
+                                <span className="text-[11px] font-medium text-red-700">Allergens:</span>
+                                {d.allergens.map((allergen) => (
+                                  <span
+                                    key={allergen}
+                                    className="rounded-full bg-red-50 border border-red-200 px-2 py-0.5 text-[10px] font-semibold text-red-700"
+                                  >
+                                    {allergen.replace('_', ' ')}
+                                  </span>
+                                ))}
+                              </>
+                            ) : (
+                              <span className="rounded-full bg-stone-100 border border-stone-200/80 px-2 py-0.5 text-[10px] font-medium text-stone-500">
+                                No allergens listed
+                              </span>
+                            )}
+                          </div>
+
+                          {blocked && d.blocked_reasons.length > 0 && (
+                            <p className="mt-1.5 rounded-lg bg-amber-50 border border-amber-200/80 px-2 py-1 text-[11px] font-medium text-amber-900">
+                              {d.blocked_reasons[0]}
+                            </p>
+                          )}
+                        </div>
+
+                        <div className="flex items-center justify-between gap-2 pt-1 border-t border-stone-100">
+                          <span className="text-sm sm:text-base font-bold text-stone-900">₹{d.price}</span>
+                          <button
+                            type="button"
+                            disabled={blocked}
+                            onClick={() => onAddDish(d.id, d.restaurant_id)}
+                            className="shrink-0 inline-flex items-center gap-1 rounded-xl bg-brand-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-brand-700 active:scale-[0.98] disabled:bg-stone-300 disabled:shadow-none disabled:cursor-not-allowed"
+                          >
+                            <Plus className="h-3.5 w-3.5" /> Add
+                          </button>
+                        </div>
                       </div>
-                      <div className="flex flex-wrap items-center gap-2 mt-1 text-xs text-stone-500">
-                        <span className="font-semibold text-stone-800">₹{d.price}</span>
-                        <span>· ETA ~{d.eta_minutes}m</span>
-                        <span className="flex items-center gap-0.5">
-                          · <Flame className="h-3 w-3 text-brand-500" /> {d.spice_level}/5
-                        </span>
-                        {d.allergens.length > 0 && (
-                          <span className="text-red-600">· allergens: {d.allergens.join(', ')}</span>
-                        )}
-                      </div>
-                      {blocked && d.blocked_reasons.length > 0 && (
-                        <p className="text-[11px] text-amber-800 mt-0.5">{d.blocked_reasons[0]}</p>
-                      )}
                     </div>
-                    <button
-                      disabled={blocked}
-                      onClick={() => onAddDish(d.id, d.restaurant_id)}
-                      className="shrink-0 flex items-center gap-1 rounded-lg bg-brand-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-700 disabled:bg-stone-300 disabled:cursor-not-allowed"
-                    >
-                      <Plus className="h-3.5 w-3.5" /> Add
-                    </button>
-                  </div>
+                  </article>
                 )
               })}
             </div>
