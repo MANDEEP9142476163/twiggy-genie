@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Clock, Flame, Search, ShieldAlert, Sparkles, Star } from 'lucide-react'
+import { Clock, Flame, Search, ShieldAlert, Star } from 'lucide-react'
 import type { Cart, MenuResponse, RestaurantSummary, User } from '../types'
 import { api } from '../api/client'
 import { DishQuantityControl } from './DishQuantityControl'
@@ -7,7 +7,7 @@ import { DishThumbnail } from './DishThumbnail'
 import { RestaurantBrandMark } from './RestaurantBrandMark'
 import { RestaurantHeroBanner } from './RestaurantHeroBanner'
 import { extractPortionLabel, groupRestaurantDishes } from '../utils/menuGrouping'
-import { getRestaurantTheme } from '../utils/restaurantThemes'
+import { getRestaurantTheme, hexToRgba } from '../utils/restaurantThemes'
 
 const SPICE_LABELS: Record<number, string> = {
   0: 'No Spice',
@@ -241,14 +241,6 @@ export function ExploreTab({ token, user, cart, busyDishIds, onAddDish, onUpdate
                         </div>
                       </div>
                       <div className="flex flex-wrap gap-1 mt-1.5">
-                        {rTheme.isPrototype && (
-                          <span
-                            className="inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[10px] font-semibold text-white"
-                            style={{ backgroundColor: rTheme.accentHex }}
-                          >
-                            <Sparkles className="h-2.5 w-2.5" /> Prototype
-                          </span>
-                        )}
                         {!r.is_open && (
                           <span className="rounded-full bg-red-100 px-1.5 py-0.5 text-[10px] font-semibold text-red-700">CLOSED</span>
                         )}
@@ -289,7 +281,14 @@ export function ExploreTab({ token, user, cart, busyDishIds, onAddDish, onUpdate
               />
             )}
 
-            <div className={`flex-1 overflow-y-auto p-3 sm:p-4 space-y-3 ${selectedTheme?.panelTintClass ?? 'bg-stone-50/40'}`}>
+            <div
+              className="flex-1 overflow-y-auto p-3 sm:p-4 space-y-3 transition-colors duration-200"
+              style={
+                selectedTheme
+                  ? { backgroundColor: hexToRgba(selectedTheme.accentHex, 0.045) }
+                  : undefined
+              }
+            >
               {dishGroups.map((group) => {
                 const isGrouped = group.variants.length > 1
                 const primary = group.primaryDish

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
-import { Clock, MapPin, ShieldAlert, Sparkles, Star } from 'lucide-react'
+import { Clock, MapPin, ShieldAlert, Star } from 'lucide-react'
 import type { RestaurantSummary } from '../types'
-import { getHeadingClasses, type RestaurantTheme, type ThemePattern } from '../utils/restaurantThemes'
+import { getHeadingClasses, getPriceBandLabel, type RestaurantTheme, type ThemePattern } from '../utils/restaurantThemes'
 import { RestaurantBrandMark } from './RestaurantBrandMark'
 
 interface MenuCounts {
@@ -104,6 +104,18 @@ function HeroPattern({ pattern }: { pattern: ThemePattern }) {
           <rect width="100%" height="100%" fill="url(#pat-diamond)" />
         </svg>
       )
+    case 'dots':
+      return (
+        <svg aria-hidden="true" className="absolute inset-0 h-full w-full opacity-15" viewBox="0 0 120 120" preserveAspectRatio="xMidYMid slice">
+          <defs>
+            <pattern id="pat-dots" width="24" height="24" patternUnits="userSpaceOnUse">
+              <circle cx="6" cy="6" r="1.4" fill="white" />
+              <circle cx="18" cy="18" r="1.4" fill="white" />
+            </pattern>
+          </defs>
+          <rect width="100%" height="100%" fill="url(#pat-dots)" />
+        </svg>
+      )
     default:
       return null
   }
@@ -124,8 +136,10 @@ export function RestaurantHeroBanner({ restaurant, theme, menuCounts, securityNo
       <div
         data-testid="restaurant-hero"
         data-theme-id={theme.id}
-        data-is-prototype={theme.isPrototype ? 'true' : 'false'}
-        className="relative overflow-hidden px-4 py-4 sm:px-5 sm:py-5 text-white"
+        data-custom-identity={theme.isCustomIdentity ? 'true' : 'false'}
+        data-pattern={theme.pattern}
+        data-heading-style={theme.headingStyle}
+        className="relative overflow-hidden px-4 py-4 sm:px-5 sm:py-5 text-white transition-colors duration-200"
         style={{
           background: `linear-gradient(125deg, ${theme.heroFromHex} 0%, ${theme.heroToHex} 100%)`,
         }}
@@ -160,11 +174,9 @@ export function RestaurantHeroBanner({ restaurant, theme, menuCounts, securityNo
                 <span className="rounded-md bg-white/15 px-1.5 py-0.5 font-mono text-[10px] text-white/90 border border-white/20">
                   {restaurant.id}
                 </span>
-                {theme.isPrototype && (
-                  <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${theme.chipClass}`}>
-                    <Sparkles className="h-2.5 w-2.5" /> Prototype Identity
-                  </span>
-                )}
+                <span className="inline-flex items-center rounded-full bg-white/15 border border-white/25 px-2 py-0.5 text-[10px] font-medium text-white/95">
+                  {getPriceBandLabel(restaurant.price_band)}
+                </span>
               </div>
 
               <p className="mt-1 text-xs text-white/85 line-clamp-2 max-w-xl">{theme.tagline}</p>
