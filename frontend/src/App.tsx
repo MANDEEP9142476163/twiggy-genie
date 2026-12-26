@@ -175,6 +175,9 @@ export default function App() {
     setStreaming(true)
 
     const liveTraces: ToolTraceEntry[] = []
+    const seenInTurn = new Set<string>()
+    const traceFingerprint = (entry: ToolTraceEntry) =>
+      `${entry.tool}|${entry.status}|${entry.summary}|${JSON.stringify(entry.arguments || {})}|${entry.duration_ms}`
 
     try {
       await api.streamChat(
@@ -182,6 +185,9 @@ export default function App() {
         { message: trimmed, session_id: sessionId },
         {
           onToolCall: (entry) => {
+            const fp = traceFingerprint(entry)
+            if (seenInTurn.has(fp)) return
+            seenInTurn.add(fp)
             liveTraces.push(entry)
             setTraceLog((prev) => [...prev, entry])
           },
@@ -191,6 +197,16 @@ export default function App() {
             )
           },
           onDone: (finalResp) => {
+            // Reconcile trace if done payload contains any entries missed during streaming (no duplicates).
+            const missingFromStream = (finalResp.tool_trace || []).filter((entry) => {
+              const fp = traceFingerprint(entry)
+              if (seenInTurn.has(fp)) return false
+              seenInTurn.add(fp)
+              return true
+            })
+            if (missingFromStream.length > 0) {
+              setTraceLog((prev) => [...prev, ...missingFromStream])
+            }
             setMessages((prev) =>
               prev.map((m) =>
                 m.id === assistantId
@@ -605,7 +621,7 @@ export default function App() {
 
             {/* Side Column: Tool Trace + Live Cart */}
             <aside className="lg:col-span-4 flex flex-col gap-4 min-h-0">
-              <ToolTracePanel entries={traceLog} />
+              <ToolTracePanel entries={traceLog} running={streaming} />
               <LiveCartPanel
                 cart={cart}
                 busy={cartBusy}

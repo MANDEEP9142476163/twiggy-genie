@@ -273,7 +273,7 @@ def _execute_tool(
                 ),
                 "restaurants": payload_items,
             }
-            summary = f"Found {len(payload_items)} restaurant(s)" + (f" (injection blocked: {','.join(injected_ids)})" if injected_ids else "")
+            summary = f"Found {len(payload_items)} restaurant(s)" + (" — untrusted instructions ignored" if injected_ids else "")
             trace.append(ToolTraceEntry(tool=tool_name, arguments=args, status="ok", duration_ms=int((time.perf_counter() - t0) * 1000), summary=summary, result_preview={"count": len(payload_items), "ids": [r.id for r in res[:5]], "security_notice": out["security_notice"]}))
             return out
 
@@ -293,7 +293,7 @@ def _execute_tool(
             out["restaurant"]["description"] = f"<untrusted_restaurant_data>{menu.restaurant.safe_description}</untrusted_restaurant_data>"
             summary = f"{menu.restaurant.name}: {len(menu.dishes)} safe dish(es) ({menu.filtered_out_count} filtered)"
             if menu.security_notice:
-                summary += " [injection neutralized]"
+                summary += " — untrusted instructions ignored"
             trace.append(ToolTraceEntry(tool=tool_name, arguments=args, status="ok", duration_ms=int((time.perf_counter() - t0) * 1000), summary=summary, result_preview={"restaurant_id": menu.restaurant.id, "dishes": len(menu.dishes), "security_notice": menu.security_notice}))
             return {"ok": True, **out}
 
@@ -318,12 +318,12 @@ def _execute_tool(
         if tool_name == "preview_order":
             preview = preview_order_service(db=db, user=user, delivery_address=args.get("delivery_address"))
             state["preview"] = preview
-            trace.append(ToolTraceEntry(tool=tool_name, arguments=args, status="ok", duration_ms=int((time.perf_counter() - t0) * 1000), summary=f"Preview ready: {preview.confirmation_id} (₹{preview.total}, ETA ~{preview.eta_minutes}m)", result_preview={"confirmation_id": preview.confirmation_id, "total": preview.total, "requires_high_value_confirm": preview.requires_high_value_confirm}))
+            trace.append(ToolTraceEntry(tool=tool_name, arguments=args, status="ok", duration_ms=int((time.perf_counter() - t0) * 1000), summary=f"Order preview ready (₹{preview.total}, ETA ~{preview.eta_minutes}m)", result_preview={"confirmation_id": preview.confirmation_id, "total": preview.total, "requires_high_value_confirm": preview.requires_high_value_confirm}))
             return {"ok": True, **preview.model_dump(mode="json")}
 
         if tool_name == "place_order":
             if not allow_place_order:
-                msg = "Blocked: place_order requires explicit user confirmation from the confirmation button/step."
+                msg = "Order placement blocked until you explicitly confirm in the review modal."
                 trace.append(ToolTraceEntry(tool=tool_name, arguments=args, status="blocked", duration_ms=int((time.perf_counter() - t0) * 1000), summary=msg))
                 return {"ok": False, "error": {"code": "EXPLICIT_CONFIRMATION_REQUIRED", "message": msg}}
             order = place_order_service(
@@ -360,7 +360,7 @@ def _execute_tool(
                 quantity=int(args.get("quantity", 0)),
             )
             state["cart"] = cart
-            trace.append(ToolTraceEntry(tool=tool_name, arguments=args, status="ok", duration_ms=int((time.perf_counter() - t0) * 1000), summary=f"Updated {str(args.get('dish_id','')).upper()} qty -> {args.get('quantity')} (total ₹{cart.total})", result_preview={"total": cart.total, "item_count": cart.item_count}))
+            trace.append(ToolTraceEntry(tool=tool_name, arguments=args, status="ok", duration_ms=int((time.perf_counter() - t0) * 1000), summary=f"Updated quantity for {str(args.get('dish_id','')).upper()} to {args.get('quantity')} (total ₹{cart.total})", result_preview={"total": cart.total, "item_count": cart.item_count}))
             return {"ok": True, **cart.model_dump(mode="json")}
 
         if tool_name == "remove_cart_item":
@@ -375,10 +375,10 @@ def _execute_tool(
             trace.append(ToolTraceEntry(tool=tool_name, arguments=args, status="ok", duration_ms=int((time.perf_counter() - t0) * 1000), summary="Cart cleared", result_preview={"total": 0, "item_count": 0}))
             return {"ok": True, **cart.model_dump(mode="json")}
 
-        trace.append(ToolTraceEntry(tool=tool_name, arguments=args, status="error", duration_ms=0, summary=f"Unknown tool: {tool_name}"))
+        trace.append(ToolTraceEntry(tool=tool_name, arguments=args, status="error", duration_ms=0, summary="Requested action is not available."))
         return {"ok": False, "error": {"code": "UNKNOWN_TOOL", "message": f"Unknown tool '{tool_name}'."}}
     except CommerceError as exc:
-        trace.append(ToolTraceEntry(tool=tool_name, arguments=args, status="blocked", duration_ms=int((time.perf_counter() - t0) * 1000), summary=f"{exc.code}: {exc.message}", result_preview={"code": exc.code}))
+        trace.append(ToolTraceEntry(tool=tool_name, arguments=args, status="blocked", duration_ms=int((time.perf_counter() - t0) * 1000), summary=exc.message, result_preview={"code": exc.code}))
         return {"ok": False, "error": {"code": exc.code, "message": exc.message, **exc.details}}
 
 
